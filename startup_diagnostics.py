@@ -24,7 +24,13 @@ def _candidate_runtime_dlls(base_dir):
         os.path.join(base_dir, "_internal", "Python.Runtime.dll"),
         os.path.join(base_dir, "Python.Runtime.dll"),
     ]
-    for root_name in ("_internal", "."):
+    # lugares conhecidos primeiro; varrer pastas inteiras custava ~0,7 s em toda abertura
+    candidates += [os.path.join(base_dir, r, "pythonnet", "runtime", "Python.Runtime.dll") for r in ("_internal", ".")]
+    if any(os.path.exists(p) for p in candidates):
+        root_names = ()
+    else:
+        root_names = ("_internal",) if getattr(sys, "frozen", False) else ()
+    for root_name in root_names:
         root = os.path.join(base_dir, root_name)
         if not os.path.isdir(root):
             continue
