@@ -64,6 +64,9 @@ async function veMogrtMontar(r, pastaPai) {
                 if (cam.tipo === 'cor' || cam.tipo === 'nulo') {
                     c.m = cor(cam.cor || '#000000').id;
                     if (cam.w !== C.w || cam.h !== C.h) { c.p0 = { sx: cam.w / C.w, sy: cam.h / C.h }; }
+                } else if (cam.tipo === 'forma') {
+                    c.m = veGrMidia('forma', 'Forma').id;
+                    c.fm = { ...cam.forma };
                 } else if (cam.tipo === 'imagem') {
                     const m = await imagem(cam.arquivo);
                     if (!m) { avisos.push(`${cam.nome}: ${veT('imagem não abriu')}`); continue; }
@@ -158,9 +161,16 @@ async function veMogrtAbrir(path, opts = {}) {
     veSeqSalvarAtiva();
     vePushHistory();
     const { m, avisos } = await veMogrtMontar(r, opts.pasta !== undefined ? opts.pasta : (typeof vePjDestino === 'function' ? vePjDestino() : null));
-    if (!opts.soProjeto && opts.inserir) {
-        const st = veSnapFrame(VE.playhead), clip = { st, s: 0, e: r.dur, m: m.id, cor: VE_COMP_COR };
-        let tr = veTrackIndexes().find(k => !veTrkLocked(k) && veTrackFree(k, st, st + r.dur, clip));
+    // trocar: as camadas que viraram este MOGRT saem da timeline e ele entra no lugar delas (mesmo início, trilha mais baixa)
+    const troca = (opts.trocar || []).filter(c => VE.clips.includes(c));
+    if (troca.length) VE.clips = VE.clips.filter(c => !troca.includes(c));
+    // feito das camadas daqui: passa direto (prévia e exportação desenham as camadas de dentro, sem o arquivo
+    // renderizado da Comp) — fica igual às originais (teste lado a lado de 2026-11-29: o arquivo mudava contorno e texto)
+    if (troca.length) m.passa = true;
+    if (!opts.soProjeto && (opts.inserir || troca.length)) {
+        const st = troca.length ? Math.min(...troca.map(c => c.st)) : veSnapFrame(VE.playhead), clip = { st, s: 0, e: r.dur, m: m.id, cor: VE_COMP_COR };
+        const tr0 = troca.length ? Math.min(...troca.map(c => c.tr)) : null;
+        let tr = tr0 != null && veTrackFree(tr0, st, st + r.dur, clip) ? tr0 : veTrackIndexes().find(k => !veTrkLocked(k) && veTrackFree(k, st, st + r.dur, clip));
         if (tr == null) tr = veTrackCount();
         clip.tr = tr;
         veEnsureTrackIndex(tr, { refresh: true });
@@ -175,7 +185,7 @@ async function veMogrtAbrir(path, opts = {}) {
     if (typeof veCompVerificar === 'function') veCompVerificar();
     veToast(`MOGRT ${r.nome}: ${r.controles.length} ${veT('campos editáveis')}` + (avisos.length ? ` · ${avisos.length} ${veT('aviso(s)')}` : ''));
     if (avisos.length) console.warn('[MOGRT] ' + r.nome + ':\n' + avisos.join('\n'));
-    if (opts.abrir !== false && !opts.soProjeto && !opts.inserir) veCompAbrir(m);
+    if (opts.abrir !== false && !opts.soProjeto && !opts.inserir && !troca.length) veCompAbrir(m);
     return m;
 }
 
@@ -201,6 +211,7 @@ function veMogrtPatch(ct, o) {
     if (p === 'pos') return { x: +it.x, y: +it.y };
     if (p === 'esc') return { sc: +it.v };
     if (['x', 'y', 'op', 'rot'].includes(p)) return { [p]: +it.v };
+    if (p === 'ADBE Vector Fill Color' && it.v) return { fmCor: String(it.v) };   // preenchimento da forma
     return {};
 }
 
@@ -212,6 +223,7 @@ function veMogrtRemendar(c, pt) {
         if (tam) n.tx.tam = +(n.tx.tam * tam / 100).toFixed(2);
         if (n.mgAnc) Object.assign(n.p, veMogrtAncTexto(n.tx, n.mgAnc[0], n.mgAnc[1]));
     }
+    if (pt.fmCor && n.fm) n.fm = { ...n.fm, cor: pt.fmCor, pOn: true };
     ['x', 'y', 'sc', 'op', 'rot'].forEach(k => {
         if (pt[k] == null || !isFinite(pt[k])) return;
         const ks = n.k && n.k[k];

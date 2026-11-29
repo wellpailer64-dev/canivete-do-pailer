@@ -13,8 +13,19 @@ function veCompPassa(c) {
     if (!c || c._tr || c.tin || c.tout) return false;
     const m = veMediaOf(c);
     if (!veEhComp(m) || !m.passa || !veCompSeqDe(m)) return false;
-    if (Math.abs(veVel(c) - 1) > 1e-4 || !veIsPlain(c)) return false;
+    if (!veCompPassaMov(c) && (Math.abs(veVel(c) - 1) > 1e-4 || !veIsPlain(c))) return false;
     return !(typeof veCaExport === 'function' && veCaExport(c).length);
+}
+
+// MOGRT feito das camadas daqui com a faixa movida/escalada/girada/com opacidade: continua passando direto — as camadas
+// de dentro ficam presas a um nulo com o movimento da faixa (veCompPlana). Opacidade (parada ou animada) vai multiplicada
+// nelas; velocidade da faixa vira velocidade delas.
+const VE_PASSA_MOV = new Set(['x', 'y', 'sc', 'sx', 'sy', 'rot', 'ax', 'ay', 'op']);
+function veCompPassaMov(c) {
+    const m = veMediaOf(c);
+    if (!m || !veCompBase(m).mogrt) return false;
+    if (veFxActive(c).length || veBmAtivo(c) || (typeof veMoTem === 'function' && veMoTem(c)) || c.pai) return false;
+    return !(c.k && Object.keys(c.k).some(ch => c.k[ch] && c.k[ch].length && !VE_PASSA_MOV.has(ch)));
 }
 
 const veCompTemPassa = clips => (clips || []).some(veCompPassa);
@@ -53,7 +64,38 @@ function veCompPlana(clips = VE.clips, trk = VE_TRK) {
             if (d < 8 && veCompPassa(c)) {
                 if (veClipOff(c)) return;
                 const seq = veCompSeqEfetiva(veMediaOf(c));
-                const dentro = veRecortarClips(seq.clips || [], c.s, c.e).map(n => { n.st = +(n.st + c.st).toFixed(6); return n; });
+                const vel = veVel(c);
+                const dentro = veRecortarClips(seq.clips || [], c.s, c.e).map(n => {
+                    n.st = +(n.st / vel + c.st).toFixed(6);
+                    if (Math.abs(vel - 1) > 1e-6) n.v = veVel(n) * vel;
+                    return n;
+                });
+                if (!veIsDefaultProps(c)) {
+                    // nulo com o movimento da faixa (âncora no espaço da Comp) e as camadas soltas presas a ele
+                    let mn = VE.media.find(x => x && x.kind === 'nulo' && !x.removido);
+                    if (!mn) { mn = { id: VE.media.length, kind: 'nulo', name: 'Nulo' }; VE.media.push(mn); }
+                    const W = seq.w || VE.seqW, H = seq.h || VE.seqH, p = veStaticProps(c), nu = 'pn' + id(o);
+                    const nulo = { uid: nu, tr: -1, st: c.st, s: c.s, e: c.e, m: mn.id,
+                                   p: { x: p.x, y: p.y, sc: p.sc, rot: p.rot || 0, op: 100, ...(p.sx != null ? { sx: p.sx } : {}), ...(p.sy != null ? { sy: p.sy } : {}),
+                                        ax: p.ax ?? W / 2, ay: p.ay ?? H / 2 } };
+                    if (Math.abs(vel - 1) > 1e-6) nulo.v = vel;
+                    if (c.k) { nulo.k = JSON.parse(JSON.stringify(c.k)); delete nulo.k.op; }
+                    const op = (p.op ?? 100) / 100, opK = c.k && c.k.op && c.k.op.length ? c.k.op : null;
+                    dentro.forEach(n => {
+                        if (!n.pai) n.pai = nu;
+                        if (opK) {
+                            // opacidade animada da faixa × a da camada, quadro a quadro (no tempo da fonte da camada)
+                            const fr = 1 / (VE.fps || 30), a = n.st, b = veEnd(n), ks = [];
+                            const opN = T => (n.k && n.k.op && n.k.op.length ? veKfValue(n.k.op, veSrcAt(n, T)) : (n.p && n.p.op != null ? n.p.op : 100));
+                            for (let T = a; T < b + fr / 2; T += fr) { const t = Math.min(T, b); ks.push({ t: +veSrcAt(n, t).toFixed(5), v: opN(t) * veKfValue(opK, veSrcAt(c, t)) / 100, i: 'lin' }); }
+                            n.k = { ...(n.k || {}), op: ks };
+                        } else if (op < 0.9995) {
+                            n.p = { ...(n.p || veDefProps(n)), op: (n.p && n.p.op != null ? n.p.op : 100) * op };
+                            if (n.k && n.k.op) n.k = { ...n.k, op: n.k.op.map(q => ({ ...q, v: q.v * op })) };
+                        }
+                    });
+                    dentro.unshift(nulo);
+                }
                 // a mesma Comp usada mais de uma vez: as camadas mãe/fosco de cada cópia se acham entre elas
                 let rm = null;
                 if (dentro.some(n => n.uid && uids.has(n.uid))) {

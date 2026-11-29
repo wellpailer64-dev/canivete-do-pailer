@@ -1,0 +1,171 @@
+{
+ "aelibCompliantVersion": "201710",
+ "apiVersion": "2.3",
+ "authorApp": "aefx",
+ "authorID": "",
+ "capsuleID": "e29d3ad5-26cb-41ad-b3df-24e46031245e",
+ "capsuleName": "MODELO",
+ "capsuleNameLocalized": {
+  "strDB": [
+   {
+    "localeString": "en_US",
+    "str": "MODELO"
+   }
+  ]
+ },
+ "capsuleTags": [],
+ "clientControls": [],
+ "description": "",
+ "internalEffectsOnlyVersion": "0",
+ "licenseID": "",
+ "mobileCompatibilityVersion": "201904",
+ "platformSupport": [
+  "ppro"
+ ],
+ "responsiveDesignVersion": "201810",
+ "sourceInfoLocalized": {
+  "en_US": {
+   "alphachanneltype": 1,
+   "alphamattecolorb": 0,
+   "alphamattecolorg": 0,
+   "alphamattecolorr": 0,
+   "anywhereassetrequestinfo": {
+    "mAssetInfo": {
+     "mAssetIdentifier": "",
+     "mProductionIdentifier": "",
+     "mProductionRevision": ""
+    },
+    "mServerConnectInfo": {
+     "mAuthToken": "",
+     "mEARPort": "",
+     "mUserName": ""
+    }
+   },
+   "anywhereproductionrequestinfo": {
+    "mProductionInfo": {
+     "mDisplayName": "",
+     "mProductionIdentifier": "",
+     "mRevision": ""
+    },
+    "mServerConnectInfo": {
+     "mAuthToken": "",
+     "mEARPort": "",
+     "mUserName": ""
+    }
+   },
+   "appspecificsourceinfo": "{\"applicationID\":\"AfterEffects\",\"artisanQuality\":0,\"capsuleparamvalues\":{\"capParamValues\":[]},\"downSampleX\":1,\"downSampleY\":1,\"enableMenaIndic\":false,\"fieldType\":4,\"flatArtisanOptions\":[0,0,0,1,0,0,0,0,0,0,0,0],\"needsToPatchSourceForDownsample\":false,\"renderguidelayers\":false,\"stretchFactor\":1,\"stretchOffset\":0,\"useAELib\":false,\"version\":10}",
+   "audiochannellayout": [
+    {
+     "channellabel": 100
+    },
+    {
+     "channellabel": 101
+    }
+   ],
+   "audiosamplerate": {
+    "ticksperframe": 5292000
+   },
+   "capsuleparams": {
+    "capParams": []
+   },
+   "colorAwareEffectsEnabled": 0,
+   "colorSpace": {
+    "baseColorProfile": {
+     "colorProfileName": "BT.709 RGB Full"
+    },
+    "baseProfileType": 1
+   },
+   "contentcredentialsinfo": "{\"ccdataarray\":[]}",
+   "currenttime": {
+    "scale": 1,
+    "value": 0
+   },
+   "duration": {
+    "scale": 100,
+    "value": 1001
+   },
+   "enableLogColorManagement": false,
+   "fieldtype": 4,
+   "framerate": {
+    "ticksperframe": 8475667200
+   },
+   "framesize": {
+    "size": {
+     "x": 1920,
+     "y": 1080
+    },
+    "topleft": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   "graphicsWhiteLuminance": 100,
+   "hasFrozenUnstretchableRegions": true,
+   "hasaudio": false,
+   "hasvideo": true,
+   "id": "00000065-0000-0000-0000-000000000000",
+   "initialcontentstate": "740e883d-b6de-b90c-fb0c-466c3e51eda4",
+   "inpoint": {
+    "scale": 1,
+    "value": -400000
+   },
+   "isdropframe": true,
+   "ismedia": false,
+   "isxmpwritable": false,
+   "mediaproducerdescription": "",
+   "missingassets": {
+    "missAssetsIncompleteVideoEffects": "",
+    "missAssetsMissingEffectOrTransition": "",
+    "missAssetsOfflineMasks": false,
+    "missAssetsPropMissingFonts": [],
+    "missAssetsPropMissingFootage": [],
+    "missAssetsPropMissingPlugins": []
+   },
+   "name": "Lower3rd 2",
+   "nativefieldtype": 4,
+   "outpoint": {
+    "scale": 1,
+    "value": -400000
+   },
+   "parentprojectfile": "",
+   "pixelaspectratio": {
+    "denominator": 1,
+    "numerator": 1
+   },
+   "pixelformatlist": [
+    {
+     "fourcc": 1650946657,
+     "properties": 532768
+    },
+    {
+     "fourcc": 1634887522,
+     "properties": 524576
+    }
+   ],
+   "sourceBitrate": 0,
+   "starttime": {
+    "scale": 1,
+    "value": 0
+   },
+   "supportsvideorenderingsessions": true,
+   "teamProjectName": "",
+   "workinpoint": {
+    "scale": 1,
+    "value": 0
+   },
+   "workoutpoint": {
+    "scale": 100,
+    "value": 1001
+   }
+  }
+ },
+ "typekitOnlyVersion": "0",
+ "usedCompRenderers": [
+  "ADBE Escher"
+ ],
+ "usedEffects": [],
+ "usedFileTypes": [],
+ "usedFontsLocalized": {
+  "en_US": []
+ }
+}

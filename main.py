@@ -1084,6 +1084,29 @@ def ve_mogrt_importar(path):
         return {"success": False, "error": str(e)}
 
 
+def ve_mogrt_exportar(spec, saida=""):
+    """Camadas do editor → .mogrt para Premiere/After Effects (Functions/mogrt_export.py). Sem `saida`, pergunta onde salvar."""
+    from Functions import mogrt_export
+    try:
+        if not saida:
+            if not _window:
+                return {"success": False, "error": "sem janela"}
+            pasta = spec.get("pasta") or os.path.join(r"D:\Kanivete", "MOGRTs")
+            os.makedirs(pasta, exist_ok=True)
+            r = _window.create_file_dialog(_file_dialog_kind("SAVE", webview.SAVE_DIALOG), directory=pasta,
+                                           save_filename=f"{(spec.get('nome') or 'MOGRT')}.mogrt",
+                                           file_types=("MOGRT (*.mogrt)", "Todos os arquivos (*.*)"))
+            if not r:
+                return {"success": False, "cancelled": True}
+            saida = r[0] if isinstance(r, (list, tuple)) else r
+            if not saida.lower().endswith(".mogrt"):
+                saida += ".mogrt"
+        return mogrt_export.exportar(spec, saida)
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": f"{e}", "trace": traceback.format_exc()[-1500:]}
+
+
 def ve_ovt_render(base, h, job):
     """Transição de sobreposição (editor-ovt.js): o trecho da camada renderizado das trilhas de baixo com o efeito
     (Functions/transicoes.py). Espera terminar; devolve {success, path}."""
@@ -3844,6 +3867,9 @@ class ApiBridge:
 
     def ve_mogrt_importar(self, path):
         return ve_mogrt_importar(path)
+
+    def ve_mogrt_exportar(self, spec, saida=""):
+        return ve_mogrt_exportar(spec, saida)
 
     # Editor de Imagem (frontend/js/imagem-*.js, Functions/editor_imagem.py)
     def ie_abrir(self, path):

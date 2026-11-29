@@ -545,13 +545,19 @@ function veGrPointer(e) {
         // Alt+arrastar: muda o tamanho do pincel (direita aumenta, esquerda diminui), sem pintar (o Shift agora é a
         // linha reta, como no Photoshop/Illustrator)
         const q = veTxQuadroTela(), x0 = e.clientX, y0 = e.clientY, tam0 = VEGR.pincel.tam;
+        let moveu = false;
         const move = ev => {
+            if (!moveu && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+            moveu = true;
             VEGR.pincel.tam = Math.round(Math.max(1, Math.min(1200, tam0 + (ev.clientX - x0) / q.s)));
             veGrCursor(x0, y0);
             const box = scr.querySelector('.ve-gr-opcoes');
             if (box) { const r = box.querySelector('[data-gr="p.tam"]'), v = box.querySelector('[data-grv="p.tam"]'); if (r) r.value = VEGR.pincel.tam; if (v) v.textContent = VEGR.pincel.tam; }
         };
-        const up = () => { win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); veGrSalvarOpcoes(); };
+        const up = () => {
+            win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); veGrSalvarOpcoes();
+            if (!moveu) veGrGotasTela(x0, y0);   // Alt+clique sem arrastar: conta-gotas
+        };
         win.addEventListener('pointermove', move);
         win.addEventListener('pointerup', up);
         return;
@@ -628,6 +634,29 @@ function veGrPointer(e) {
     veDrawMonitor();
 }
 
+// Trocar cor/contorno nas opções da Forma também muda as formas já selecionadas (um desfazer por gesto)
+let veGrFormaSelHist = 0;
+function veGrFormaSelAplicar(k, v) {
+    if (!['cor', 'cOn', 'cCor', 'cLarg'].includes(k) || typeof veSelLista !== 'function') return;
+    const alvos = veSelLista().filter(c => c.fm && veMediaOf(c).kind === 'forma' && !veLocked(c));
+    if (!alvos.length) return;
+    const agora = Date.now();
+    if (agora - veGrFormaSelHist > 700) vePushHistory();
+    veGrFormaSelHist = agora;
+    for (const c of alvos) c.fm = { ...c.fm, [k]: v };
+    if (typeof VEPP !== 'undefined') VEPP.chave = '';
+    veRefresh();
+}
+// Y com a Forma já ativa: alterna o tipo (retângulo → elipse → triângulo → ...)
+function veGrFormaProxima() {
+    const tipos = Object.keys(VE_FORMAS).filter(t => t !== 'cam');
+    VEGR.forma.t = tipos[(tipos.indexOf(VEGR.forma.t) + 1) % tipos.length];
+    veGrSalvarOpcoes();
+    const box = $ve('ve-screen') && $ve('ve-screen').querySelector('.ve-gr-opcoes');
+    if (box && !box.hidden) veGrOpcoesRender(box);
+    veToast(veT('Forma') + ': ' + veT(VE_FORMAS[VEGR.forma.t]));
+}
+
 // ── opções da ferramenta (caixinha no canto do monitor, como a barra de opções do Photoshop) ──
 function veGrOpcoes() {
     const scr = $ve('ve-screen');
@@ -648,11 +677,39 @@ function veGrOpcoes() {
             const out = box.querySelector(`[data-grv="${el.dataset.gr}"]`);
             if (out) out.textContent = el.value;
             veGrSalvarOpcoes();
+            if (o === 'f') veGrFormaSelAplicar(k, alvo[k]);
             const cur = scr.querySelector('.ve-gr-cursor');
             if (cur && !cur.hidden) veGrCursor(parseFloat(cur.style.left) + cur.offsetWidth / 2 + scr.getBoundingClientRect().left,
                 parseFloat(cur.style.top) + cur.offsetHeight / 2 + scr.getBoundingClientRect().top);
         });
-        box.addEventListener('click', e => {
+        box.addEventListener('change', e => { if (e.target.matches('input[type=color][data-gr]')) veGrCorRecente(e.target.value); });
+        box.addEventListener('input', e => {
+            const h = e.target.closest('[data-grhex]');
+            if (!h) return;
+            const c = veGrHexValido(h.value);
+            if (!c) return;
+            veGrCorAplicar(box, h.dataset.grhex, c, false);
+            const sw = h.closest('.ve-gr-cor').querySelector('input[type=color]');
+            if (sw) sw.value = c;
+        });
+        box.addEventListener('paste', e => {
+            const h = e.target.closest('[data-grhex]');
+            if (!h) return;
+            const c = veGrHexValido((e.clipboardData || window.clipboardData).getData('text'));
+            if (!c) return;
+            e.preventDefault();
+            veGrCorAplicar(box, h.dataset.grhex, c, true);
+        });
+        box.addEventListener('keydown', e => { if (e.target.closest('[data-grhex]')) e.stopPropagation(); });
+        box.addEventListener('click', async e => {
+            const rec = e.target.closest('[data-grrec]');
+            if (rec) { veGrCorAplicar(box, rec.dataset.grk, rec.dataset.grrec, true); return; }
+            const gt = e.target.closest('[data-grgotas]');
+            if (gt) {
+                if (!window.EyeDropper) { veToast(veT('Conta-gotas indisponível neste navegador')); return; }
+                try { const r = await new EyeDropper().open(); if (r && r.sRGBHex) veGrCorAplicar(box, gt.dataset.grgotas, r.sRGBHex, true); } catch (_) { /* Esc */ }
+                return;
+            }
             const b = e.target.closest('[data-grt]');
             if (b) { VEGR.forma.t = b.dataset.grt; veGrSalvarOpcoes(); veGrOpcoesRender(box); }
             const bp = e.target.closest('[data-grp]');
@@ -663,21 +720,73 @@ function veGrOpcoes() {
     box.hidden = false;
     veGrOpcoesRender(box);
 }
+// Alt + clique com o pincel = conta-gotas: pega a cor do quadro sob o mouse (Alt+arrastar continua mudando o tamanho)
+function veGrGotasTela(cx, cy) {
+    const cv = $ve('ve-canvas'), r = cv.getBoundingClientRect();
+    const x = Math.round((cx - r.left) / r.width * cv.width), y = Math.round((cy - r.top) / r.height * cv.height);
+    if (x < 0 || y < 0 || x >= cv.width || y >= cv.height) return;
+    const d = cv.getContext('2d').getImageData(x, y, 1, 1).data;
+    const hx = '#' + [d[0], d[1], d[2]].map(c => c.toString(16).padStart(2, '0')).join('');
+    const box = $ve('ve-screen').querySelector('.ve-gr-opcoes');
+    veGrCorAplicar(box, 'p.cor', hx, true);
+    veToast(veT('Cor do pincel') + ': ' + hx);
+}
+// Segurar Alt com o pincel: cursor vira mira de conta-gotas
+(function () {
+    const marca = on => { const scr = $ve('ve-screen'); if (scr) scr.classList.toggle('ve-gr-gotas', !!on && VE.tool === 'pincel'); };
+    document.addEventListener('keydown', e => { if (e.key === 'Alt') marca(true); }, true);
+    document.addEventListener('keyup', e => { if (e.key === 'Alt') marca(false); }, true);
+    window.addEventListener('blur', () => marca(false));
+})();
+
+// Seletor de cor do pincel/forma: amostra nativa + campo hex que aceita colar (#abc, abc, #aabbcc, rgb(...)),
+// conta-gotas da tela e barra de cores recentes
+function veGrHexValido(t) {
+    t = String(t || '').trim().toLowerCase();
+    let m = t.match(/^#?([0-9a-f]{3}|[0-9a-f]{6})/) || t.match(/([0-9a-f]{6})/);
+    if (m) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); return '#' + h; }
+    m = t.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/);
+    return m ? '#' + [m[1], m[2], m[3]].map(n => Math.min(255, +n).toString(16).padStart(2, '0')).join('') : null;
+}
+function veGrCorRecentes() { try { return JSON.parse(localStorage.getItem('ve_cores_recentes') || '[]'); } catch (_) { return []; } }
+function veGrCorRecente(c) {
+    c = veGrHexValido(c); if (!c) return;
+    const l = [c, ...veGrCorRecentes().filter(x => x !== c)].slice(0, 14);
+    try { localStorage.setItem('ve_cores_recentes', JSON.stringify(l)); } catch (_) { /* cheio */ }
+}
+function veGrCorAplicar(box, k, c, rerender) {
+    c = veGrHexValido(c); if (!c) return;
+    const [o, n] = k.split('.');
+    (o === 'p' ? VEGR.pincel : VEGR.forma)[n] = c;
+    if (o === 'f') veGrFormaSelAplicar(n, c);
+    veGrCorRecente(c);
+    veGrSalvarOpcoes();
+    if (rerender) veGrOpcoesRender(box);
+    const cur = $ve('ve-screen') && $ve('ve-screen').querySelector('.ve-gr-cursor');
+    if (cur) cur.style.borderColor = VEGR.pincel.cor;
+}
+function veGrCorHtml(k, rot, v) {
+    const rec = veGrCorRecentes().map(c => `<i class="ve-gr-rec" data-grrec="${c}" data-grk="${k}" style="background:${c}" title="${c}"></i>`).join('');
+    return `<div class="ve-gr-cor"><label>${veT(rot)}<input type="color" data-gr="${k}" value="${v}"></label>
+        <input class="ve-gr-hex" data-grhex="${k}" value="${v}" maxlength="40" spellcheck="false" title="${veT('Cole o código da cor (#rrggbb)')}">
+        <button class="ve-btn ve-btn-sm ve-btn-ghost" data-grgotas="${k}" title="${veT('Conta-gotas: pegar cor da tela')}">⌖</button>
+        ${rec ? `<div class="ve-gr-recs">${rec}</div>` : ''}</div>`;
+}
 function veGrOpcoesRender(box) {
     const P = VEGR.pincel, F = VEGR.forma, faixa = (k, rot, min, max, v, un) =>
         `<label>${veT(rot)}<input type="range" data-gr="${k}" min="${min}" max="${max}" value="${v}"><b data-grv="${k}">${v}</b>${un}</label>`;
     box.innerHTML = VE.tool === 'pincel' ? `
         <span class="ve-gr-tit">${veT('Pincel')}</span>
         <span class="ve-gr-tipos">${Object.entries(VE_PONTAS).map(([t, n]) => `<button class="${(P.ponta || 'redonda') === t ? 'on' : ''}" data-grp="${t}" title="${veT(n)}">${VE_PONTAS_ICO[t]}</button>`).join('')}</span>
-        <label>${veT('Cor')}<input type="color" data-gr="p.cor" value="${P.cor}"></label>
+        ${veGrCorHtml('p.cor', 'Cor', P.cor)}
         ${faixa('p.tam', 'Tamanho', 1, 1200, P.tam, 'px')}
         ${faixa('p.dur', 'Dureza', 0, 100, P.dur, '%')}
         ${faixa('p.op', 'Opacidade', 1, 100, P.op, '%')}
-        <small>${veT('Shift: linha reta · Alt+arrastar: tamanho')}</small>
+        <small>${veT('Shift: linha reta · Alt+clique: conta-gotas · Alt+arrastar: tamanho')}</small>
         <button class="ve-btn ve-btn-sm ve-btn-ghost" data-gracao="nova" title="${veT('O próximo traço começa uma camada de desenho nova')}">${veT('Nova camada')}</button>` : `
         <span class="ve-gr-tit">${veT('Forma')}</span>
         <span class="ve-gr-tipos">${Object.entries(VE_FORMAS).filter(([t]) => t !== 'cam').map(([t, n]) => `<button class="${F.t === t ? 'on' : ''}" data-grt="${t}" title="${veT(n)}">${VE_FORMAS_ICO[t]}</button>`).join('')}</span>
-        <label>${veT('Preenchimento')}<input type="color" data-gr="f.cor" value="${F.cor}"></label>
+        ${veGrCorHtml('f.cor', 'Preenchimento', F.cor)}
         <label><input type="checkbox" data-gr="f.cOn"${F.cOn ? ' checked' : ''}>${veT('Contorno')}<input type="color" data-gr="f.cCor" value="${F.cCor}"></label>
         ${faixa('f.cLarg', 'Espessura', 1, 80, F.cLarg, 'px')}
         <small>${veT('Arraste no monitor · Shift: proporção 1:1')}</small>`;

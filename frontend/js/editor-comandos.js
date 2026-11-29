@@ -78,6 +78,7 @@ const VE_CMDS = [
     { id: 'colar-efeitos', grupo: 'clipe', nome: 'Colar efeitos', teclas: ['Ctrl+Alt+V'], fn: () => veCpEfeitosColar(), pode: () => !!VECP.fx && veSel() },
     { id: 'ativar', grupo: 'clipe', nome: 'Ativar', teclas: ['Ctrl+Shift+E'], sep: true, fn: () => veAlternarAtivo(), pode: veSel, marcado: () => !!VE.clips[VE.sel] && !veClipOff(VE.clips[VE.sel]) },
     { id: 'criar-comp', grupo: 'clipe', nome: 'Criar Comp...', teclas: ['Ctrl+Shift+C'], sep: true, fn: () => veCompDialogo(), pode: veSel },
+    { id: 'criar-mogrt', grupo: 'clipe', nome: 'Criar MOGRT...', teclas: [], fn: () => veMogrtCriarDialogo(), pode: veSel },
     { id: 'cena3d-nova', grupo: 'clipe', nome: 'Nova cena 3D', teclas: [], fn: () => ve3dNovaUi(), pode: () => VE.ready },
     { id: 'cena3d-camadas', grupo: 'clipe', nome: 'Camadas selecionadas → Cena 3D (profundidade)', teclas: [], fn: () => ve3dDeCamadas().catch(e => veToast(e.message)), pode: veSel },
     { id: 'cena3d-modelo', grupo: 'clipe', nome: 'Cena 3D: importar modelo (.glb/.obj)...', teclas: [], fn: () => ve3dImportarUi(), pode: () => VE.ready },
@@ -169,7 +170,7 @@ const VE_CMDS = [
     { id: 'ferr-velocidade', grupo: 'ferramentas', nome: 'Ferramenta Velocidade', teclas: ['R'], fn: () => { veSetTool('rate'); veToast('Velocidade (R): arraste a borda de um clipe'); } },
     { id: 'ferr-frente', grupo: 'ferramentas', nome: 'Selecionar faixa para a frente', teclas: ['A'], fn: () => { veSetTool('fwd'); veToast('Faixa para a frente (A): clique para pegar tudo dali em diante · Shift: só a trilha'); } },
     { id: 'ferr-tras', grupo: 'ferramentas', nome: 'Selecionar faixa para trás', teclas: ['Shift+A'], fn: () => { veSetTool('bwd'); veToast('Faixa para trás (Shift+A): clique para pegar tudo dali para trás · Shift: só a trilha'); } },
-    { id: 'ferr-forma', grupo: 'ferramentas', nome: 'Ferramenta Forma', teclas: ['Y'], fn: () => { veSetTool('forma'); veToast('Forma (Y): arraste no monitor · Shift: proporção 1:1'); } },
+    { id: 'ferr-forma', grupo: 'ferramentas', nome: 'Ferramenta Forma', teclas: ['Y'], fn: () => { if (VE.tool === 'forma' && typeof veGrFormaProxima === 'function') return veGrFormaProxima(); veSetTool('forma'); veToast('Forma (Y): arraste no monitor · Shift: proporção 1:1'); } },
     { id: 'ferr-pincel', grupo: 'ferramentas', nome: 'Ferramenta Pincel', teclas: ['B'], fn: () => { veSetTool('pincel'); veToast('Pincel (B): pinte no monitor'); } },
     { id: 'ferr-texto', grupo: 'ferramentas', nome: 'Ferramenta Texto', teclas: ['T'], fn: () => { veSetTool('texto'); veToast('Texto (T): clique no monitor para escrever'); } },
 
