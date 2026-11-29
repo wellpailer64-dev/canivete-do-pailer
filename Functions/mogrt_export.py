@@ -14,6 +14,13 @@ Spec:
       cor '#rrggbb' (cor), arquivo (imagem), w,h (imagem),
       texto: { t, fonte (nome PostScript ou família), tam, alin, cor, esp, ent } }
   campos: [ { uid, prop: 'texto'|'cor'|'x'|'y'|'escala'|'rot'|'op'|'midia', nome } ]
+  Extras por camada (opcionais; feitos para funcionar no Premiere/After):
+      p.ax/p.ay também em forma/imagem (âncora livre); forma.pos [x,y] (posição do retângulo/elipse no grupo)
+      texto.caps (tudo maiúsculo, continua ao editar no Premiere)
+      sliders: [{nome, v, k:[{t,v,i}]}]      Slider Control animado (as expressões leem effect(nome)('Slider'))
+      expr: {x, y, pos, esc, rot, op, tam, pos_forma}   expressões do After (tam/pos_forma = do retângulo/elipse)
+      pai: uid da camada mãe (posição da filha no espaço da mãe)
+      matte: {uid, tipo: 'alfa'|'alfa_inv'|'luma'|'luma_inv'} (fosco de trilha; a camada fosco some sozinha)
 """
 from __future__ import annotations
 
@@ -223,6 +230,8 @@ def exportar(spec: dict, saida: str) -> dict:
         sl._kv_fx_nome = nome_fx
         return sl
 
+    por_uid: dict[str, object] = {}
+    geos: dict[str, object] = {}
     for c in spec["camadas"]:
         tipo = c["tipo"]
         p = c.get("p", {})
@@ -251,6 +260,9 @@ def exportar(spec: dict, saida: str) -> dict:
             tam.value = [max(1.0, float(f.get("w") or 1)), max(1.0, float(f.get("h") or 1))]
             if not elipse and f.get("raio"):
                 geo.property("ADBE Vector Rect Roundness").value = float(f["raio"])
+            if f.get("pos"):
+                geo.property("ADBE Vector Ellipse Position" if elipse else "ADBE Vector Rect Position").value = [float(v) for v in f["pos"]][:2]
+            geos[c["uid"]] = (geo, elipse)
             if f.get("contorno"):
                 st = cont.add_property("ADBE Vector Graphic - Stroke")
                 st.property("ADBE Vector Stroke Color").value = _hex(f.get("cCor"), (0, 0, 0)) + [1.0]
@@ -310,6 +322,14 @@ def exportar(spec: dict, saida: str) -> dict:
             if t.get("esp"):
                 d.tracking = int(round(float(t["esp"])))
             td.value = d
+            if t.get("caps"):
+                try:
+                    from py_aep import FontCapsOption
+                    d = td.value
+                    d.font_caps_option = FontCapsOption.FONT_ALL_CAPS
+                    td.value = d
+                except Exception as e:      # noqa: BLE001
+                    avisos.append(f"{c.get('nome')}: tudo maiúsculo não aplicado ({e})")
             lay.transform.anchor_point.value = [float(p.get("ax", 0)), float(p.get("ay", 0)), 0.0]
             expor(td, c, "texto", None)
         else:
@@ -317,22 +337,46 @@ def exportar(spec: dict, saida: str) -> dict:
             continue
 
         lay.name = c.get("nome") or lay.name
+        por_uid[c["uid"]] = lay
+        if tipo in ("forma", "imagem") and "ax" in p:
+            lay.transform.anchor_point.value = [float(p.get("ax", 0)), float(p.get("ay", 0)), 0.0]
         tr = lay.transform
         # posição separada: X e Y independentes (campos X/Y viram sliders)
-        tr.position.dimensions_separated = True
-        px, py_ = tr.property("ADBE Position_0"), tr.property("ADBE Position_1")
-        px.value = float(p.get("x", W / 2)) if not k.get("x") else px.value
-        py_.value = float(p.get("y", H / 2)) if not k.get("y") else py_.value
+        ex0 = c.get("expr") or {}
+        if ex0.get("pos"):
+            # posição inteira por expressão ([x, y]): o Premiere ignora expressão em X/Y separados
+            tr.position.value = [float(p.get("x", W / 2)), float(p.get("y", H / 2)), 0.0]
+            tr.position.expression = ex0["pos"]
+            px = py_ = None
+        else:
+            tr.position.dimensions_separated = True
+            px, py_ = tr.property("ADBE Position_0"), tr.property("ADBE Position_1")
+            px.value = float(p.get("x", W / 2)) if not k.get("x") else px.value
+            py_.value = float(p.get("y", H / 2)) if not k.get("y") else py_.value
         tr.scale.value = [float(p.get("sx", 100)), float(p.get("sy", 100)), 100.0] if not k.get("esc") else tr.scale.value
         if not k.get("rot"):
             tr.rotation.value = float(p.get("rot", 0))
         if not k.get("op"):
             tr.opacity.value = float(p.get("op", 100))
-        _aplicar_chaves(px, k.get("x"))
-        _aplicar_chaves(py_, k.get("y"))
+        if px is not None:
+            _aplicar_chaves(px, k.get("x"))
+            _aplicar_chaves(py_, k.get("y"))
         _aplicar_chaves(tr.scale, k.get("esc"), multi=True)
         _aplicar_chaves(tr.rotation, k.get("rot"))
         _aplicar_chaves(tr.opacity, k.get("op"))
+        for sd in c.get("sliders") or []:
+            sl = efeito_slider(lay, sd["nome"], sd.get("v", 0))
+            _aplicar_chaves(sl, sd.get("k"))
+        ex = c.get("expr") or {}
+        for chave, prop in (("x", px), ("y", py_), ("esc", tr.scale), ("rot", tr.rotation), ("op", tr.opacity)):
+            if ex.get(chave) and prop is not None:
+                prop.expression = ex[chave]
+        if c["uid"] in geos and (ex.get("tam") or ex.get("pos_forma")):
+            geo, eli = geos[c["uid"]]
+            if ex.get("tam"):
+                geo.property("ADBE Vector Ellipse Size" if eli else "ADBE Vector Rect Size").expression = ex["tam"]
+            if ex.get("pos_forma"):
+                geo.property("ADBE Vector Ellipse Position" if eli else "ADBE Vector Rect Position").expression = ex["pos_forma"]
         lay.in_point = float(c.get("ini", 0))
         lay.out_point = float(c.get("fim", dur))
         if c.get("off"):
@@ -356,6 +400,19 @@ def exportar(spec: dict, saida: str) -> dict:
             nm = sl._kv_fx_nome.replace("'", "\\'")
             tr.scale.expression = f"s = effect('{nm}')('Slider') / 100; [value[0] * s, value[1] * s, value[2]]"
             expor(sl, c, "escala", 100.0)
+
+    # mãe e fosco depois de todas existirem
+    from py_aep import TrackMatteType as TMT
+    tipos_matte = {"alfa": TMT.ALPHA, "alfa_inv": TMT.ALPHA_INVERTED, "luma": TMT.LUMA, "luma_inv": TMT.LUMA_INVERTED}
+    for c in spec["camadas"]:
+        lay = por_uid.get(c["uid"])
+        if lay is None:
+            continue
+        if c.get("pai") and por_uid.get(c["pai"]) is not None:
+            lay.parent = por_uid[c["pai"]]
+        mt = c.get("matte")
+        if mt and por_uid.get(mt.get("uid")) is not None:
+            lay.set_track_matte(por_uid[mt["uid"]], tipos_matte.get(mt.get("tipo", "alfa"), TMT.ALPHA))
 
     # ── salvar o .aep e empacotar ──
     tmp = tempfile.mkdtemp(prefix="kv_mogrt_")
