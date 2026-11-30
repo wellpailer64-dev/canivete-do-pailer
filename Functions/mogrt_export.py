@@ -30,6 +30,7 @@ import json
 import os
 import re
 import tempfile
+import shutil
 import uuid
 import zipfile
 
@@ -55,6 +56,7 @@ def _loc(s: str) -> dict:
 
 # ── fontes: nome do editor (família/peso) → nome PostScript (o After/Premiere procura por ele) ──
 _FONTES = None
+_ARQ_FONTE: dict = {}   # nome PostScript → arquivo da fonte (vai junto do .mogrt)
 
 
 def _indice_fontes():
@@ -97,6 +99,8 @@ def _indice_fontes():
                     for chave in (ps, comp, f"{fam} {sub}", fam if (sub or "").lower() in ("regular", "") else None):
                         if chave:
                             _FONTES.setdefault(re.sub(r"[\s_-]+", "", chave).lower(), ps)
+                    if ps:
+                        _ARQ_FONTE.setdefault(ps, caminho)
             except Exception:
                 continue
     return _FONTES
@@ -198,7 +202,11 @@ def exportar(spec: dict, saida: str) -> dict:
     fps = float(spec.get("fps") or 30)
     dur = float(spec["dur"])
     nome = (spec.get("nome") or "MOGRT").strip()
-    app = py_aep.new()
+    # Versão mais antiga possível: o arquivo carimbado na versão N só abre no After/Premiere N em diante
+    # (o padrão do py_aep é 26 = só Premiere 2026). 22 = Premiere 2022; fosco de trilha exige 23.
+    usa_matte = any(c.get("matte") for c in spec.get("camadas", []))
+    versao = str(spec.get("versao_ae") or ("23.0x1" if usa_matte else "22.0x1"))
+    app = py_aep.new(versao)
     proj = app.project
     comp = proj.root_folder.add_comp(nome, W, H, 1.0, dur, fps)
     campos = {(c["uid"], c["prop"]): c for c in spec.get("campos", [])}
@@ -207,6 +215,12 @@ def exportar(spec: dict, saida: str) -> dict:
     fontes_usadas: list[str] = []
     ext_usadas: set[str] = set()
     footage_cache: dict[str, object] = {}
+    # o .aep precisa apontar para (Footage)/ ao lado dele (é o que o Premiere procura dentro do .mogrt),
+    # então a imagem é copiada para lá ANTES de importar; senão vira "mídia offline" em outro PC
+    tmp = tempfile.mkdtemp(prefix="kv_mogrt_")
+    pasta_ae = os.path.join(tmp, "ae")
+    pasta_ft = os.path.join(pasta_ae, "(Footage)")
+    os.makedirs(pasta_ft, exist_ok=True)
 
     def expor(prop, c, chave, valor_def, tipo_esperado=None):
         """Expõe `prop` no Gráficos essenciais se o campo foi pedido; devolve o controlador (ou None)."""
@@ -280,8 +294,13 @@ def exportar(spec: dict, saida: str) -> dict:
                 if not os.path.isfile(arq):
                     avisos.append(f"{c.get('nome')}: imagem não encontrada")
                     continue
-                footage_cache[arq] = proj.import_file(ImportOptions(arq))
                 base = os.path.basename(arq)
+                n = 1
+                while os.path.exists(os.path.join(pasta_ft, base)):
+                    raiz, ext = os.path.splitext(os.path.basename(arq)); n += 1; base = f"{raiz}_{n}{ext}"
+                local = os.path.join(pasta_ft, base)
+                shutil.copy2(arq, local)
+                footage_cache[arq] = proj.import_file(ImportOptions(local))
                 arquivos[arq] = base
                 ext_usadas.add(os.path.splitext(base)[1].lower())
             lay = comp.add(footage_cache[arq], dur)
@@ -415,16 +434,13 @@ def exportar(spec: dict, saida: str) -> dict:
             lay.set_track_matte(por_uid[mt["uid"]], tipos_matte.get(mt.get("tipo", "alfa"), TMT.ALPHA))
 
     # ── salvar o .aep e empacotar ──
-    tmp = tempfile.mkdtemp(prefix="kv_mogrt_")
-    pasta_ae = os.path.join(tmp, "ae")
-    os.makedirs(os.path.join(pasta_ae, "(Footage)"), exist_ok=True)
     aep = os.path.join(pasta_ae, f"{re.sub(r'[^A-Za-z0-9_-]+', '_', nome)}.aep")
     proj.save(aep)
     aeg = os.path.join(tmp, "project.aegraphic")
     with zipfile.ZipFile(aeg, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(aep, os.path.basename(aep))
         for orig, base in arquivos.items():
-            z.write(orig, f"(Footage)/{base}")
+            z.write(os.path.join(pasta_ft, base), f"(Footage)/{base}")
 
     d = json.load(open(_MODELO, encoding="utf8"))
     s = d["sourceInfoLocalized"]["en_US"]
@@ -499,5 +515,19 @@ def exportar(spec: dict, saida: str) -> dict:
         z.write(aeg, "project.aegraphic")
         if thumb:
             z.writestr("thumb.png", base64.b64decode(thumb.split(",")[-1]))
-    return {"success": True, "path": saida, "campos": len(cc), "avisos": avisos,
+    # O .mogrt não carrega fontes: copia os arquivos para "<nome> - FONTES" ao lado (instalar no PC de quem abre)
+    fontes_copiadas = []
+    if fontes_usadas and spec.get("copiar_fontes", True):
+        _indice_fontes()
+        pasta_f = os.path.splitext(os.path.abspath(saida))[0] + " - FONTES"
+        for ps in sorted(set(fontes_usadas)):
+            arq = _ARQ_FONTE.get(ps)
+            if arq and os.path.isfile(arq):
+                os.makedirs(pasta_f, exist_ok=True)
+                shutil.copy2(arq, os.path.join(pasta_f, os.path.basename(arq)))
+                fontes_copiadas.append(os.path.basename(arq))
+            else:
+                avisos.append(f"fonte {ps}: arquivo não achado para ir junto")
+    return {"success": True, "path": saida, "campos": len(cc), "avisos": avisos, "versao_ae": versao,
+            "fontes": fontes_copiadas,
             "controles": [c["uiName"]["strDB"][0]["str"] for c in cc]}
