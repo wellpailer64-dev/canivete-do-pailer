@@ -148,6 +148,10 @@ if PINCEL:    # referência do Pailer ("+90 alunos no exame"): texto GRANDE, na 
 Y_TARJA = CFG.get("tarja_y", 1400 if PINCEL else 1240)   # centro do texto de destaque
 # uma camada por função (nota do Pailer 2026-11-12: sombra na trilha do logo = gambiarra): 5 logo, 6 sombra azul, 7 textos, 8 brasão da tarja antiga
 TR_LOGO, TR_SOMBRA, TR_TEXTO, TR_BRT = 5, 6, 7, 8
+TR_DIV = 9      # cena da tela dividida, acima de tudo menos nada (a cor da fonte não passa nela)
+DIVS = []
+JAN_GM = None
+MOGRTS = []    # MOGRTs a inserir no app depois de abrir o projeto (lista gravada ao lado do .vknv)
 L_MAX = 940                                             # largura máxima da linha do destaque (px do quadro)
 
 
@@ -285,6 +289,18 @@ def cortes(k, ini, fim):
     i0, _ = achar(k, ini)
     _, i1 = achar(k, fim, WS[k][i0][0])
     ws, ps, atual = WS[k], [], i0
+    # fim ambíguo: a mesma expressão volta antes do fim da frase e o trecho parava na 1ª ("oficina mecânica" cortou
+    # "quais desses perfis... da sua oficina mecânica?", OP Perfis de liderança 2026-11-30). Fim tem de fechar a frase.
+    j = i1
+    while j + 1 < len(ws) and ws[j][2][-1] not in ".?!":
+        j += 1
+        try:
+            _, i2 = achar(k, fim, ws[j][0])
+        except SystemExit:
+            break
+        if ws[i2 - 1][2][-1] not in ".?!" and i2 <= j + len(fim.split()) and ws[i2][2][-1] in ".?!" and i2 > i1:
+            raise SystemExit(f"fim '{fim}' aparece de novo antes do fim da frase ({ws[i2][0]:.2f}s): o trecho cortaria a frase; use um fim único")
+        break
     for i in range(i0 + 1, i1 + 1):
         gap, pont = ws[i][0] - ws[i - 1][1], ws[i - 1][2][-1] in ".,?!;:"
         if gap > (0.30 if pont else 0.45) or silencio(k, ws[i - 1][0], ws[i][1]) > (0.28 if pont else 0.38):
@@ -296,7 +312,11 @@ def cortes(k, ini, fim):
     for a, b, pula in ps:
         comeco = emenda if emenda is not None else max(0.0, ws[a][0] - FOLGA_INI)
         final = fim_voz(k, ws[b][1], ws[b + 1][0] if b + 1 < len(ws) else None) if pula else round((ws[b][1] + ws[b + 1][0]) / 2, 3)
-        pz = pausa_na_palavra(k, ws[b][0], ws[b][1]) if pula else None
+        # só palavra esticada além do que as letras explicam ("hein?" 4 letras em 0,8 s); palavra longa falada devagar tem
+        # pausa de consoante no meio e o corte comia o resto ("pro|blema" em 34 s, OP Capacidade de resolver 2026-11-30)
+        letras = len(re.sub(r"\W", "", ws[b][2]))
+        esticada = ws[b][1] - ws[b][0] > 0.14 * letras + 0.2
+        pz = pausa_na_palavra(k, ws[b][0], ws[b][1]) if pula and esticada else None
         if pz is not None:
             final = min(final, pz)
         # teto: a próxima palavra não entra ("moto motor", 2026-11-02), mas nunca abaixo do fim da própria palavra
@@ -314,19 +334,30 @@ def cortes(k, ini, fim):
             if RESP_DIN and ini_plano is not None and ini_plano < ws[a][1] - 0.05:
                 comeco, ok = ini_plano, True      # o plano de respiros já abre num vale, depois da respiração
             else:
+                c_ = comeco
                 comeco, ok = OND[k].ajustar_inicio(comeco, ws[a][0], ws[a - 1][1] if a > 0 else None)
+                if comeco > ws[a][0] + 0.15:   # vale de consoante DENTRO da palavra não é início ("pro|blema", OP 2026-11-30)
+                    comeco, ok = c_, False
             if not ok:
                 FADE_INI.add((k, round(comeco, 3)))
         ini_plano = None
         if pula:             # fim que pula: fecha num vale, depois da última onda da palavra
             pl = _resp_corte(k, ws[b], ws[b + 1]) if RESP_DIN and b < i1 else None
+            # respiro dentro de palavra = pausa de consoante, não respiração: "proble|ma" perdia 0,3 s (OP 2026-11-30, 34 s)
+            if pl and (pl[0] < ws[b][1] - 0.1 or pl[1] > ws[b + 1][0] + 0.1):
+                pl = None
             if pl and pl[0] > comeco + 0.1:
                 final, ini_plano = min(pl[0], round(lim, 3)), pl[1]
                 final = max(final, comeco + 0.1)
             else:
+                f_ = final
                 final, ok = OND[k].ajustar_fim(final, ws[b][1], ws[b + 1][0] if b + 1 < len(ws) else None)
+                if final < ws[b][1] - 0.15:    # idem no fim: a palavra longa falada devagar perdia o "ma" de "proble|ma"
+                    final, ok = f_, False
                 if not ok:
                     FADE_FIM.add((k, round(final, 3)))
+        if out and comeco < out[-1][4]:   # nunca repetir fonte: o trecho anterior já tocou até ali (eco de sílaba)
+            comeco = out[-1][4]
         out.append((k, a, b, round(comeco, 3), round(final, 3)))
         emenda = None if pula else final
         orfs = voz_orfa(k, final, ws[b + 1][0]) if pula and b + 1 < len(ws) else []
@@ -482,9 +513,11 @@ def _escala(k):
     rot = int((s.get("tags") or {}).get("rotate", 0) or next((d["rotation"] for d in s.get("side_data_list") or [] if d.get("rotation")), 0) or 0)
     if rot % 180:
         w, h = h, w
+    DIM[k] = (w, h)
     return round(100 * max(W / w, H / h), 2)
 
 
+DIM = {}
 ESC = {k: _escala(k) for k in FONTES}
 FT = ImageFont.truetype(FONTE_TARJA, T_TAM) if os.path.exists(FONTE_TARJA) else None
 
@@ -527,8 +560,47 @@ def sombra_borda():
     return p, w, h
 
 
+PY_SOBE = {"gc": 22, "destaque": 19, **CFG.get("leg_sobe", {})}   # "leg_sobe": {"destaque": 0} quando o destaque é MOGRT abaixo da legenda   # % da altura acima da posição normal (py 13): acima do GC / acima do texto do destaque
+
+
+def _afastar_legenda(legs, janelas):
+    """Legenda nunca some nem encavala: onde há GC ou destaque, ela SOBE (estilo próprio da legenda, a exportação respeita).
+    Causa raiz de 28/11 (Reel 16): _sem_destaque apagava a fala durante o destaque e deixava buracos de ~3 s; GC não
+    entrava na conta e a legenda passava por cima dele. janelas = [(início, fim, tipo)]."""
+    for l_ in legs:
+        sobe = max((PY_SOBE[t] for a, b, t in janelas if l_["en"] > a + 0.02 and l_["st"] < b - 0.02), default=0)
+        if sobe:
+            l_["estilo"] = {**l_.get("estilo", {}), "py": 13 + sobe}
+    return legs
+
+
+def _faixa_legenda(py):
+    """Faixa vertical (px) que a legenda ocupa no quadro 1080x1920, medida no render do reel 10 OP (30/11): py 13 = centro em 1520."""
+    c = H * (1 - py / 100) - 150
+    return c - 45, c + 45
+
+
+def _legenda_fora_das_caixas(legs, mogrts):
+    """Detecção automática de encavalamento (Pailer 30/11): legenda que cruza, no tempo E no espaço, a caixa de um MOGRT
+    ("caixa": [y0, y1]) desce para baixo dela (ou sobe, sem espaço). O que mudou sai no log; nada passa calado."""
+    for l_ in legs:
+        for m in mogrts:
+            if not m.get("caixa") or l_["en"] <= m["st"] + 0.02 or l_["st"] >= m["st"] + m.get("dur", 4) - 0.02:
+                continue
+            py = l_.get("estilo", {}).get("py", LEG["py"])
+            a, b = _faixa_legenda(py)
+            y0, y1 = m["caixa"]
+            if b > y0 - 15 and a < y1 + 15:
+                # desce para baixo da caixa se couber (rosto fica em cima), senão sobe por cima dela
+                c_ = y1 + 70 + 45 if y1 + 70 + 90 < H - 120 else y0 - 40 - 45  # folga medida no render (12 ainda encostava)
+                novo = round(100 * (1 - (c_ + 150) / H), 1)
+                l_["estilo"] = {**l_.get("estilo", {}), "py": novo}
+                print(f"  legenda '{l_['texto'][:30]}' {l_['st']:.1f}s encavalava em {os.path.basename(m['path'])}: py {py} -> {novo}")
+    return legs
+
+
 def _sem_destaque(legs, janelas):
-    """Legenda não aparece junto da tarja: o destaque já traz o texto. Corta a parte que colide; descarta o que sobra vazio."""
+    """ANTIGO, não usar: apagava a legenda no destaque e deixava buraco na timeline (ver _afastar_legenda)."""
     out = []
     for l_ in legs:
         st, en = l_["st"], l_["en"]
@@ -562,15 +634,32 @@ def nivelar_voz(falas, mapa):
     validos = [x for x in niveis if x is not None]
     if not CFG.get("nivelar_voz", True) or not validos:
         return
-    alvo = float(np.percentile(validos, 75))
+    # Consenso de volume (Pailer 30/11): a voz chega de cada gravação num nível (baixo, médio, alto). Alvo ABSOLUTO:
+    # fala em VOZ_ALVO dB RMS (só quadros com voz; ~ -16 LUFS, padrão de Reels) e a música medida e posta MUS_ABAIXO dB
+    # abaixo da voz enquanto ele fala (nunca disputa); sem fala (finalização), a música sobe para VOZ_ALVO - 6.
+    alvo = CFG.get("voz_alvo_db", -20.0)
+    rel = float(np.percentile(validos, 75))
     for n, (c, nv) in enumerate(zip(falas, niveis)):
         if nv is None:
-            continue
-        ganho = max(-3.0, min(CFG.get("voz_ganho_max", 9.0), alvo - nv))
-        c["g"] = round(GANHO["voz"] + ganho, 1)
+            nv = rel
+        ganho = max(-12.0, min(CFG.get("voz_ganho_max", 12.0), alvo - nv))
+        c["g"] = round(ganho, 1)
         if c["g"] > 0:
             c["afx"] = [{"id": f"limvoz{n}", "t": "limiter", "on": True, "v": {"ceil": -1, "boost": 0, "look": 3, "rel": 80, "link": 1}}]
         print(f"  voz {c['st']:6.2f}s: {nv:6.1f} dB -> ganho {ganho:+.1f}")
+    mus = nivel_musica(CFG["musica"], MUS0)
+    if mus is not None:
+        GANHO["musica"] = round(alvo - CFG.get("musica_abaixo_db", 20.0) - mus, 1)
+        GANHO["musica_fim"] = round(alvo - 6 - mus, 1)
+        print(f"  música {mus:.1f} dB RMS -> {GANHO['musica']:+.1f} na fala, {GANHO['musica_fim']:+.1f} no fim (voz {alvo} dB, música {CFG.get('musica_abaixo_db', 20.0)} dB abaixo)")
+
+
+def nivel_musica(path, ini=0.0, dur=60.0):
+    """Volume da música (dB RMS) no trecho que entra no vídeo, pelo volumedetect do ffmpeg."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-ss", str(ini), "-t", str(dur), "-i", path, "-af", "volumedetect", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    m = re.search(r"mean_volume:\s*(-?[\d.]+)", r)
+    return float(m.group(1)) if m else None
 
 
 def identidade(clips, fim_fala, quando, v):
@@ -593,9 +682,8 @@ def identidade(clips, fim_fala, quando, v):
         lg = ID["logo"]
         clips.append({"tr": TR_LOGO_ID, "st": 0, "s": 0, "e": fim_fala, "m": midia("image", lg["path"]),
                       "p": {**PADRAO, **{k: lg[k] for k in ("sc", "x", "y") if k in lg}}, **extra(lg)})
-    if ID.get("gc"):
-        gc = ID["gc"]
-        em = v.get("gc_em", gc.get("em", 0))    # por versão: a primeira aparição de quem o GC apresenta
+    for gc in ([ID["gc"]] if ID.get("gc") else []) + list(ID.get("gcs", [])):   # "gcs": vários GCs (um por pessoa), cada um com seu "em"
+        em = v.get("gc_em", gc.get("em", 0)) if gc is ID.get("gc") else gc.get("em", 0)    # por versão: a primeira aparição de quem o GC apresenta
         t0 = quando(*em) if isinstance(em, list) else float(em)
         t0 = max(0.0, min(t0 if t0 is not None else 0.0, fim_fala - gc["dur"]))
         clips.append({"tr": TR_GC, "st": round(t0, 3), "s": 0, "e": gc["dur"], "m": midia("video", gc["path"]), **extra(gc)})
@@ -656,7 +744,10 @@ def versao(v):
             sc = ESC[kk]   # cobre o quadro em qualquer resolução; escala fixa, sem animação
             lk = f"lk_{v['id']}_{n}"
             if ARQ(kk):
-                cv = {"tr": 0, "st": round(t, 3), "s": s0, "e": s1, "m": MID[kk], "g": GANHO["voz"], "p": {**PADRAO, "sc": sc}}
+                # "enquadro": {"esc": 1.13, "dy": -125}: zoom leve fixo que sobe a pessoa e tira o teto vazio (Pailer 30/11)
+                _eq = CFG.get("enquadro", {})
+                cv = {"tr": 0, "st": round(t, 3), "s": s0, "e": s1, "m": MID[kk], "g": GANHO["voz"],
+                      "p": {**PADRAO, "sc": round(sc * _eq.get("esc", 1), 2), "y": H / 2 + _eq.get("dy", 0)}}
                 if LAP(kk):    # imagem da câmera; o som é o da lapela, vinculado
                     cv.update({"x": "v", "lk": lk}); cv.pop("g")
                 clips.append(cv)
@@ -694,14 +785,48 @@ def versao(v):
     def fim_do_corte(tl):
         return next((st + s1 - s0 for _, _, _, s0, s1, st in mapa if st <= tl < st + s1 - s0), tl)
 
-    for k, frase, fonte, s, d in CFG.get("apoios", []):
+    def _foco_x(fonte, sc, fx):   # foco [fx, fy] 0..1 (Pailer 30/11: enquadrar no assunto, nunca só a orelha)
+        lw = DIM[fonte][0] * sc / 100
+        return round(W / 2 + max(-(lw - W) / 2, min((lw - W) / 2, (0.5 - fx) * lw)), 1)
+
+    for k, frase, fonte, s, d, *foco in CFG.get("apoios", []):
         tl = quando(k, frase)
         if tl is None:
             continue
         tl = next((st for _, _, _, _, _, st in mapa if st < tl <= st + 0.2), tl)   # o corte abre 0,08 s antes da palavra: sem pisca de rosto antes do apoio
         fc = fim_do_corte(tl + d)
         d = min(fc - tl if fc - (tl + d) < 1.5 else d, 4.2)
-        clips.append({"tr": 1, "x": "v", "st": tl, "s": s, "e": round(s + d, 3), "m": MID[fonte], "p": {**PADRAO, "sc": ESC[fonte]}})
+        clips.append({"tr": 1, "x": "v", "st": tl, "s": s, "e": round(s + d, 3), "m": MID[fonte], "p": {**PADRAO, "sc": ESC[fonte], **({"x": _foco_x(fonte, ESC[fonte], foco[0][0]), "y": round(H / 2 + max(-(DIM[fonte][1] * ESC[fonte] / 100 - H) / 2, min((DIM[fonte][1] * ESC[fonte] / 100 - H) / 2, (0.5 - foco[0][1]) * DIM[fonte][1] * ESC[fonte] / 100)), 1)} if foco else {})}})
+    # Tela dividida (Pailer 30/11): "divididas": [[fonte_fala, frase, fonte_imagem, segundo, dur]]. A cena ocupa a metade de
+    # cima (trilha TR_DIV, acima da cor) e uma cópia da fala desce para a metade de baixo (trilha 1), com o rosto à vista.
+    global DIVS
+    DIVS = []
+    ini_apoios = [c["st"] for c in clips if c.get("tr") == 1 and c.get("x") == "v" and not c.get("div")]
+    for k, frase, fonte, s, d, *foco in CFG.get("divididas", []):
+        tl = quando(k, frase)
+        if tl is None:
+            continue
+        tl = next((st for _, _, _, _, _, st in mapa if st < tl <= st + 0.2), tl)
+        d = min(d, fim_fala - tl)
+        # acaba 0,2 s antes do apoio seguinte: a cópia da fala na trilha 1 invadia o insert por 4 quadros (OP11 30/11)
+        d = min([d] + [x - tl - 0.2 for x in ini_apoios if tl < x < tl + d + 0.2])
+        w_, h_ = DIM[fonte]
+        sc_ = round(100 * max(W / w_, (H / 2) / h_), 2)
+        cr = max(0.0, (1 - (H / 2) / (h_ * sc_ / 100)) / 2 * 100)
+        fy = foco[0][1] if foco else 0.5     # recorte vertical deslocado para o assunto; corte total 2*cr fica igual
+        ct = max(0.0, min(2 * cr, 2 * cr * fy / 0.5 / 2 if cr else 0)) if foco else cr
+        cb = 2 * cr - ct
+        dy = (cb - ct) / 100 * h_ * sc_ / 100 / 2      # centro do que sobra volta para H/4
+        clips.append({"tr": TR_DIV, "x": "v", "st": round(tl, 3), "s": s, "e": round(s + d, 3), "m": MID[fonte],
+                      "p": {**PADRAO, "sc": sc_, "y": round(H / 4 + dy, 1), **({"x": _foco_x(fonte, sc_, foco[0][0])} if foco else {})},
+                      **({"fx": [{"id": f"fxdiv{len(DIVS)}", "t": "crop", "on": True, "v": {"l": 0, "t": round(ct, 2), "r": 0, "b": round(cb, 2)}}]} if cr > 0.5 else {})})
+        a_ = tl
+        for kk, a, b, s0, s1, st in mapa:     # cópia da fala, corte a corte, na metade de baixo
+            x0, x1 = max(st, a_), min(st + s1 - s0, a_ + d)
+            if x1 - x0 > 0.02 and ARQ(kk):
+                clips.append({"tr": 1, "x": "v", "st": round(x0, 3), "s": round(s0 + x0 - st, 3), "e": round(s0 + x1 - st, 3), "m": MID[kk],
+                              "p": {**PADRAO, "sc": ESC[kk], "y": H / 2 + CFG.get("dividida_dy", 380)}, "div": 1})
+        DIVS.append((tl, tl + d))
     # Narração (fonte sem vídeo): "cobrir": [[fonte_fala, frase, fonte_imagem, segundo_da_imagem], ...] na versão. Cada imagem
     # entra na sua frase e vai até a próxima; a primeira de cada trecho de narração começa junto com ele (nada de preto).
     trechos_nar = []
@@ -727,7 +852,7 @@ def versao(v):
                 s = max(0.0, dm - 0.05 - d)
                 if s + d > dm:
                     print(f"  aviso: imagem {fonte} curta ({dm:.1f}s) para cobrir {d:.1f}s em {ini:.1f}s")
-            clips.append({"tr": 1, "x": "v", "st": round(ini, 3), "s": round(s, 3), "e": round(s + min(d, dm - s), 3), "m": MID[fonte], "p": {**PADRAO, "sc": ESC[fonte]}})
+            clips.append({"tr": 1, "x": "v", "st": round(ini, 3), "s": round(s, 3), "e": round(s + min(d, dm - s), 3), "m": MID[fonte], "p": {**PADRAO, "sc": ESC[fonte], **({"x": _foco_x(fonte, ESC[fonte], foco[0][0]), "y": round(H / 2 + max(-(DIM[fonte][1] * ESC[fonte] / 100 - H) / 2, min((DIM[fonte][1] * ESC[fonte] / 100 - H) / 2, (0.5 - foco[0][1]) * DIM[fonte][1] * ESC[fonte] / 100)), 1)} if foco else {})}})
     fonte_f, s_f = CFG["finalizacao"]
     # "finalizacao_extra": [[fonte, segundo], ...]: o fundo da assinatura troca de b-roll em partes iguais (2026-11-25, Pílulas Sônia)
     pecas_f = [(fonte_f, s_f)] + [tuple(x) for x in CFG.get("finalizacao_extra", [])]
@@ -764,12 +889,23 @@ def versao(v):
     clips.append({"tr": 1, "x": "a", "st": fim_fala, "s": round(partes[-1][2], 3), "e": round(partes[-1][2] + D_FIM, 3), "m": M_MU, "g": GANHO["musica_fim"], "atin": {"t": "cp", "d": 0.8}, "atout": {"t": "cp", "d": 1.4}})
     clips[-2]["atout"] = {"t": "cp", "d": 0.8}   # REGRA: constant power na troca de volume da música
     def sem_sobrepor():    # apoio que sobra por cima do seguinte (frase curta no meio) acaba onde o outro começa: uma imagem por vez
-        vs = sorted((c for c in clips if c["tr"] == 1 and c.get("x") == "v"), key=lambda c: c["st"])
+        vs = sorted((c for c in clips if c["tr"] == 1 and c.get("x") == "v" and not c.get("div")), key=lambda c: c["st"])
         for x, y in zip(vs, vs[1:]):
             if x["st"] + x["e"] - x["s"] > y["st"] + 0.001:
                 x["e"] = round(x["s"] + y["st"] - x["st"], 3)
     sem_sobrepor()
     print(" polir:", polir(clips, media, DURS))
+    # o polir antecipa cortes (J-cut) e esticava a cópia da fala da tela dividida para fora da cena de cima: metade de
+    # baixo sem imagem em cima (OP11 30/11, 18,3-19,1 s e 9,9-10,1 s). A cópia fica presa à janela da cena.
+    jan_div = [(c["st"], c["st"] + c["e"] - c["s"]) for c in clips if c.get("tr") == TR_DIV and c.get("x") == "v"]
+    for c in [c for c in clips if c.get("div")]:
+        a0, a1 = c["st"], c["st"] + c["e"] - c["s"]
+        j = max(jan_div, key=lambda w: min(a1, w[1]) - max(a0, w[0]), default=None)
+        n0, n1 = (max(a0, j[0]), min(a1, j[1])) if j else (a0, a0)
+        if n1 - n0 < 0.02:
+            clips.remove(c)
+            continue
+        c["s"] = round(c["s"] + n0 - a0, 3); c["st"] = round(n0, 3); c["e"] = round(c["s"] + n1 - n0, 3)
     # polir estica o apoio para trás e ele chegava a começar em -0,14 s (17/11): nada antes do 0 no projeto
     for c in clips:
         if c.get("st", 0) < -1e-6:
@@ -777,8 +913,8 @@ def versao(v):
             c["st"] = 0.0
     clips[:] = [c for c in clips if c.get("e", 0) - c.get("s", 0) > 0.05 or c["tr"] not in (0, 1)]
     sem_sobrepor()
-    apoios = sorted((c["st"], c["st"] + c["e"] - c["s"]) for c in clips if c["tr"] == 1 and c.get("x") == "v")
-    for n_t, c in enumerate(sorted((c for c in clips if c["tr"] == 1 and c.get("x") == "v"), key=lambda c: c["st"])):   # REGRA: ON↔B-roll com transição nativa
+    apoios = sorted((c["st"], c["st"] + c["e"] - c["s"]) for c in clips if c["tr"] == 1 and c.get("x") == "v" and not c.get("div"))
+    for n_t, c in enumerate(sorted((c for c in clips if c["tr"] == 1 and c.get("x") == "v" and not c.get("div")), key=lambda c: c["st"])):   # REGRA: ON↔B-roll com transição nativa
         t_ = ("pushzoom", "slide", "pull", "dissolve")[n_t % 4]
         c.setdefault("tin", {"t": t_, "d": 0.3, "speed": "fast", **({"dir": "l"} if t_ == "slide" else {})})
         c.setdefault("tout", {"t": "dissolve", "d": 0.25, "speed": "fast"})
@@ -801,7 +937,7 @@ def versao(v):
             blocos_fonte[-1][2] = st + s1 - s0
         else:
             blocos_fonte.append([kk, st, st + s1 - s0])
-    usados = []
+    usados = list(DIVS)    # zoom de ênfase não passa por tela dividida
     for k, ini_, fim__, estilo, zz in CFG.get("zooms", []):
         i0, _ = achar(k, ini_)
         _, i1 = achar(k, fim__, WS[k][i0][0])
@@ -825,15 +961,15 @@ def versao(v):
         D = b - a
         mapa_m = next((m for m in mapa if m[5] <= (a + b) / 2 < m[5] + m[4] - m[3]), None)
         f = rosto(mapa_m[0], mapa_m[3] + (a + b) / 2 - mapa_m[5]) if mapa_m else None
-        z = min(float(zz), 112)
+        z = min(float(zz) + 4, 120)
         if f and f[2] > 200:
             z = 100 + (z - 100) * 0.5
         cx, cy = (round(f[0] / 10.8, 1), round(f[1] / 19.2, 1)) if f else (50, 45)
         if estilo == "empurra":    # frase longa: empurrão lento que acompanha a fala
-            vz = {"z": z, "ent": round(min(D * 0.5, 1.6), 2), "sai": round(min(1.2, D * 0.3), 2), "suav": 85, "der": 0}   # sem tranco (Pailer 26/11)
+            vz = {"z": z, "ent": round(min(D * 0.5, 1.6), 2), "sai": round(min(1.2, D * 0.3), 2), "suav": 60, "der": 0}   # sem tranco (Pailer 26/11)
         else:                      # suave: chega na palavra, respira e volta
-            vz = {"z": z, "ent": round(min(1.2, D * 0.4), 2), "sai": round(min(1.0, D * 0.35), 2), "suav": 85, "der": 0}
-        zoom(a, b, {**vz, "mola": 0, "cx": cx, "cy": cy, "mb": 0, "obt": 100}, "Zoom")
+            vz = {"z": z, "ent": round(min(1.4, D * 0.5), 2), "sai": round(min(1.0, D * 0.35), 2), "suav": 60, "der": 0}
+        zoom(a, b, {**vz, "mola": 1, "cx": cx, "cy": cy, "mb": 1, "obt": 100}, "Zoom")
         usados.append((a, b))
     for x, y in apoios:
         zoom(x, y, {"z": 108, "ent": 0, "sai": 0, "suav": 80, "mola": 0, "der": 3, "cx": 50, "cy": 50, "mb": 0, "obt": 100}, "Zoom apoio")
@@ -862,8 +998,26 @@ def versao(v):
     if CFG.get("aberracao"):    # aberração cromática só nas bordas (efeito "ca", centro limpo), na mesma camada da cor
         for c in [c for c in clips if c["tr"] == 3 and c["m"] == M_AJ]:
             c["fx"].append({"id": f"fxca{clips.index(c)}", "t": "ca", "on": True, "v": {"r": 0, "g": 0, "b": 2, "raio": 0, "foco": 35, "suave": 50, **CFG["aberracao"]}})
+    # GC em MOGRT (entra depois, no app, por mogrt_inserir.py): destaque não encavala e a legenda sobe na janela dele.
+    # "gc_mogrt": {"path", "em": [fonte, frase], "dur", "atraso"}
+    global JAN_GM
+    JAN_GM, gm = None, CFG.get("gc_mogrt")
+    if gm and quando(*gm["em"]) is not None:
+        t_gm = round(quando(*gm["em"]) + gm.get("atraso", 0), 3)
+        JAN_GM = (t_gm, t_gm + gm.get("dur", 4.5), "gc")
+        MOGRTS.append({"path": gm["path"], "st": t_gm, "dur": gm.get("dur", 4.5), "campos": gm.get("campos", {}), "caixa": gm.get("caixa")})
+        clips.append({"tr": 2, "x": "a", "st": max(0.0, round(t_gm - 0.1, 3)), "s": 0, "e": SONS["whoosh"][1], "m": SONS["whoosh"][0], "g": GANHO["whoosh"]})
     tarjas = [(txt, quando(k, fr), bool(pop)) for txt, k, fr, pop in CFG.get("tarjas", [])]
-    janelas = []   # (início, fim) de cada destaque: a legenda sai nesse trecho
+    # destaque nunca encavala com GC (Reel 16, 28/11): o que cairia sobre um GC entra logo depois dele
+    _gcs = [(c["st"], c["st"] + c["e"] - c["s"]) for c in clips if c["tr"] == TR_GC and c.get("x") != "a" and c["st"] < fim_fala - 0.05] + ([JAN_GM[:2]] if JAN_GM else [])
+    def _apos_gc(tt):
+        for a, b in sorted(_gcs):
+            if tt is not None and a - D_TARJA < tt < b:
+                tt = round(b + 0.1, 3)
+        return tt
+    tarjas = [(txt, _apos_gc(tt), pop) for txt, tt, pop in tarjas]
+    tarjas = [(txt, tt if tt is None or tt < fim_fala - 1 else None, pop) for txt, tt, pop in tarjas]
+    janelas = []   # (início, fim) de cada destaque: a legenda sobe nesse trecho
     for txt, tt, pop in [x for x in tarjas if x[1] is not None]:
         prox = [x[1] for x in tarjas if x[1] is not None and x[1] > tt]
         DT = round(min(D_TARJA, (min(prox) if prox else 1e9) - tt - 0.05, fim_fala - tt), 3)   # tarja curta antes da seguinte: mesma trilha, sem sobrepor
@@ -902,10 +1056,26 @@ def versao(v):
             som("impacto", chave_, GANHO["impacto"])
     # só no destaque grande (PINCEL): o azul cobre a faixa da legenda. Na tarja em pílula (y 1240) ela fica livre
     # embaixo e as duas convivem, como nos reels aprovados do Gordinhos (04 e 05, 12/11; o corte deixava um flash de 0,5 s)
-    legs = _sem_destaque(legs, janelas) if PINCEL else legs
+    jan_gc = [(c["st"], c["st"] + c["e"] - c["s"], "gc") for c in clips
+              if c["tr"] == TR_GC and c.get("x") != "a" and c["st"] < fim_fala - 0.05]
+    # GC em MOGRT (entra depois, no app, por mogrt_inserir.py): a legenda já sobe na janela dele. "gc_mogrt": {"path", "em": [fonte, frase], "dur"}
+    if JAN_GM:
+        jan_gc.append(JAN_GM)
+    if CFG.get("destaque_mogrt"):    # tarjas viram o MOGRT de destaque, no lugar do texto + sombra
+        for a_, b_ in janelas:
+            tx_ = next(c for c in clips if c["tr"] == TR_TEXTO and abs(c["st"] - a_) < 1e-3)
+            MOGRTS.append({"path": CFG["destaque_mogrt"], "st": round(a_, 3), "dur": round(b_ - a_, 3), "campos": {"Texto": tx_["nome"]}, "caixa": CFG.get("destaque_caixa")})
+            if not any(c.get("x") == "a" and c["tr"] == 2 and abs(c["st"] - a_) < 0.05 for c in clips):
+                clips.append({"tr": 2, "x": "a", "st": round(a_, 3), "s": 0, "e": SONS["pop"][1], "m": SONS["pop"][0], "g": GANHO["pop"]})
+        clips[:] = [c for c in clips if not (c["tr"] in (TR_TEXTO, TR_SOMBRA) and c.get("x") != "a" and any(abs(c["st"] - a_) < 1e-3 for a_, _ in janelas))]
+    legs = _legenda_fora_das_caixas(legs, MOGRTS)
+    for l_ in legs:   # tela dividida: legenda na linha do meio, longe do rosto (Pailer 30/11); py 42.2 = centro em y 960
+        if any(min(l_["en"], b) - max(l_["st"], a) > 0.5 * (l_["en"] - l_["st"]) for a, b in DIVS):   # só a que fica a maior parte dentro (cobria rosto antes da cena, OP11)
+            l_["estilo"] = {**l_.get("estilo", {}), "py": 42.2}
+    legs = _afastar_legenda(legs, jan_gc + ([(a, b, "destaque") for a, b in janelas] if PINCEL else []))
     trans = CFG.get("apoio_transicoes")    # ex.: ["push", "chicote", "pop"]: 1 em cada 3 apoios entra com transição rápida
     if trans:
-        for j, c in enumerate(sorted((c for c in clips if c["tr"] == 1 and c.get("x") == "v"), key=lambda c: c["st"])):
+        for j, c in enumerate(sorted((c for c in clips if c["tr"] == 1 and c.get("x") == "v" and not c.get("div")), key=lambda c: c["st"])):
             if j % 3 == 2:
                 c["tin"] = {"t": trans[(j // 3) % len(trans)], "d": 0.45, "speed": "fast", "dir": "r"}
     n_v = max(c["tr"] for c in clips if c.get("x") != "a") + 1
@@ -919,6 +1089,46 @@ def versao(v):
     return seq, {"blocos": blocos, "fim_fala": fim_fala, "chave": chave_, "trans": CFG.get("transicoes_blocos", not ID), "ovt": ovt}
 
 
+PORTAS_APP = [9222] + list(range(9333, 9341))
+_JS_SOLTAR = r"""async p => {
+  const norm = x => String(x || '').replaceAll('\\', '/').toLowerCase(), alvo = norm(p);
+  const abas = typeof VEAP !== 'undefined' ? VEAP.abas : [];
+  const a = abas.find(a => norm(a.path) === alvo), ativo = norm(VE.projectPath) === alvo;
+  if (!a && !ativo) return 'livre';
+  if ((a && a.dirty) || (ativo && VE.dirty)) return 'sujo';
+  if (ativo && VE.exportRunning) return 'exportando';
+  if (a) await veApFechar(a.id); else veCloseProject();
+  return 'fechado'; }"""
+
+
+def soltar_do_app(caminho):
+    """2026-11-28 (Reel 16): regerei o .vknv com ele aberto no app; o app salvou a cópia velha da memória por cima
+    e os b-rolls sumiram sem aviso. Antes de gravar: em cada Kanivete aberto, aba limpa com este arquivo é fechada;
+    aba suja ou exportando = recusa (nunca sobrescrever o que o app vai regravar). Devolve as portas onde fechou."""
+    import urllib.request
+    from playwright.sync_api import sync_playwright
+    fechou = []
+    with sync_playwright() as pw:
+        for porta in PORTAS_APP:
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{porta}/json/version", timeout=1).read()
+            except Exception:
+                continue
+            nav = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{porta}", timeout=8000)
+            try:
+                for pg in [p for c in nav.contexts for p in c.pages if "index.html" in p.url]:
+                    if pg.evaluate("typeof VE") == "undefined":
+                        continue
+                    r = pg.evaluate(_JS_SOLTAR, caminho)
+                    if r in ("sujo", "exportando"):
+                        raise SystemExit(f"{caminho} está aberto no app {porta} ({r}): salve/feche a aba antes de regerar; não gravei nada")
+                    if r == "fechado":
+                        fechou.append(porta)
+            finally:
+                nav.close()
+    return fechou
+
+
 def abrir(porta, plano):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -928,6 +1138,9 @@ def abrir(porta, plano):
         pg.set_default_timeout(0)
         if pg.evaluate("VE.dirty"):
             raise SystemExit("o app tem alterações sem salvar: não troquei de projeto")
+        # mesmo arquivo já aberto (limpo): fecha e relê do disco; senão o app mostraria (e salvaria) a versão velha
+        if pg.evaluate(_JS_SOLTAR, SAIDA) in ("sujo", "exportando"):
+            raise SystemExit("a aba deste projeto tem alterações sem salvar: não reabri")
         pg.evaluate("p => abrirProjetoExterno(p)", SAIDA)
         pg.wait_for_function("p => VE.ready && (VE.projectPath || '').replace(/[\\\\/]/g, '/') === p.replace(/[\\\\/]/g, '/') && VE.clips.length > 5", arg=SAIDA)
         pg.wait_for_timeout(2500)
@@ -950,6 +1163,8 @@ if __name__ == "__main__":
         raise SystemExit(f"já existe {SAIDA}: pode ter ajuste manual; use um nome novo ou edite em cima dele")
     plano_f = TRAB + "/plano_reel.json"
     if not os.path.exists(SAIDA):
+        if "--sem-checar-app" not in sys.argv and (f := soltar_do_app(SAIDA)):
+            print(f"  fechei a aba deste projeto no app {f} antes de gravar (evita o app regravar a versão velha)")
         seqs, plano = zip(*[versao(v) for v in CFG["versoes"]])
         plano = {s["id"]: p for s, p in zip(seqs, plano)}
         s0 = seqs[0]
@@ -960,5 +1175,8 @@ if __name__ == "__main__":
                    "fps": FPS, "w": W, "h": H, "formato": "vknv", "versao": 1}, open(SAIDA, "w", encoding="utf-8"), ensure_ascii=False)
         json.dump(plano, open(plano_f, "w", encoding="utf-8"), ensure_ascii=False)
         print(SAIDA)
+        if MOGRTS:    # inserir no app: py -3.13 tools/agente/mogrt_inserir.py <este .mogrts.json> --porta P
+            json.dump(MOGRTS, open(os.path.splitext(SAIDA)[0] + ".mogrts.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            print(" MOGRTs a inserir:", [(os.path.basename(m["path"]), m["st"]) for m in MOGRTS])
     if "--abrir" in sys.argv:
         abrir(int(sys.argv[sys.argv.index("--abrir") + 1]), json.load(open(plano_f, encoding="utf-8")))

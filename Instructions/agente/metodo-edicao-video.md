@@ -8,12 +8,19 @@ Detalhes: API e histórico em `guia-edicao.md`; teoria em `tecnicas-de-montagem.
 2. **Combinar**: pedido grande, mandar 3 a 5 linhas com o que entendeu, plano e custo antes de mergulhar.
 3. **Ver e ouvir**: consultar primeiro as folhas, transcrições e o mapa de brutos já salvos para o projeto. Na primeira leitura, guardar as folhas e um mapa pesquisável com pasta, arquivo, descrição do que acontece e timecodes dos trechos vistos; indicar lacunas e não inventar conteúdo. Ao mudar a pasta, conferir arquivos novos, alterados e ausentes e analisar apenas o necessário, preservando as anotações válidas. Sem abrir o app ainda.
    Para criar ou atualizar o índice: `py -3.13 tools/agente/mapa_brutos.py atualizar --brutos "PASTA_BRUTOS" --destino "PASTA_MAPA"` (destino no D, fora dos brutos). Consultar: mesma chamada com `buscar --termo "assunto"`; após olhar e ouvir, registrar cada trecho com `anotar --arquivo "CAMINHO_RELATIVO" --inicio SEG --fim SEG --descricao "cena observada"`. O mapa busca também na transcrição disponível. A folha tem oito amostras e não descreve cenas automaticamente nem substitui ver o bruto inteiro na escolha do take; complete as anotações após a leitura. O índice não importa folhas anteriores automaticamente.
-4. **Montar**: a ferramenta do formato, sem script novo. Reel falado: roteiro JSON + `tools/agente/reel_fala.py`.
+4. **Montar**: a ferramenta do formato, sem script novo. Reel falado: roteiro JSON + `tools/agente/reel_fala.py`; estrutura de exemplo em `Instructions/agente/exemplos/reel_fala_gordinhos.json` (trocar identidade e decisões editoriais pelo cliente atual). Antes de renderizar, seguir a conferência de reels falados abaixo.
 5. **Conferir**: `py -3.13 tools/agente/conferir_edicao.py projeto.vknv`. Só mostrar com REPROVADO zerado; o que vier como OUVIR, ouvir.
 6. **Olhar**: `tools/agente/quadros_monitor.py`, uma folha.
 7. **Exportar para conferir**: `tools/agente/exportar_conferencia.py`, em tarefa solta. Deve sair pela placa.
 8. **Entregar**: salvar e deixar aberto no app dele. Exportar de verdade e mudar o card só com o ok.
 9. **Aprender**: seguir o "Gatilho de aprendizado" abaixo (escopo GLOBAL/TIPO/CLIENTE, 1 linha, termo do glossário).
+
+## Reels falados: conferir antes de renderizar inteiro
+- **Fala e contexto:** confrontar início e fim de cada trecho montado com a transcrição da fonte; conferir a pergunta de abertura, exemplos e CTA pedidos. Expressão repetida exige conferir a ocorrência e o tempo escolhidos; corte no vale não comprova que a frase inteira foi preservada.
+- **Composição:** gerar uma folha do projeto efetivamente aberto, incluindo abertura, GC de nome, cada destaque, entrada/saída de tela dividida e outro. Conferir rosto livre, legenda com margem dos GCs e identidade/finalização corretas. Prévia preta ou sem mídia é impedimento de conferência; resolver antes do render inteiro. Uma correção de posição exige nova conferência dos pontos afetados.
+- **Som:** analisar voz e música no mesmo trecho, separadamente, com `analisar_mix`; usar a diferença de 15 a 20 dB como referência e ouvir a mistura. Ganho do clipe, RMS da fonte e LUFS da mixagem são medidas diferentes; uma não comprova as outras. Medir só o arquivo final não comprova que a música deixa a voz clara.
+- **Validação:** rodar `conferir_edicao.py` após a última alteração. Sem reprovação automática ainda exige resolver os itens de olhar e ouvir; registrar o que foi conferido e o que falta. Só então renderizar inteiro e conferir o arquivo final.
+- **Reúso:** recurso novo no gerador deve ser validado num trecho curto com os assets reais antes de entrar no reel completo. Depois de aprovado, reaproveitar a configuração; ajustes do Pailer continuam pontuais sobre a versão dele.
 
 ## Checklist de editor profissional (antes da V1) — termos em `glossario-editor.md`
 [GLOBAL] vale para todo vídeo do gênero; [TIPO] só para o tipo citado.
@@ -170,3 +177,11 @@ Vídeo novo = pasta nova na sequência do mês (última "07 - ..." → "08 - REE
 - Merchant (vídeo com arte de parceiro): a arte do parceiro é a finalização; não usar o logo do cliente no fim.
 `reel_fala.py` já aplica as cinco primeiras.
 - Corte nunca dentro de palavra: silêncio curto (0,10–0,15 s) no meio da palavra é fechamento de boca (p, t, k, "pr"), não fim de fala. `pausa_na_palavra` só corta com >= 0,20 s ("Ca|pricho" perdeu o fim, 26/11). Ao revisar, ouça nome de marca/pessoa inteiro em cada emenda.
+
+## Orçamento de edição (OP 30/11: um reel custou ~80% da cota)
+1. Ferramenta nova ou quebrada: validar em trecho curto (10-15 s) num projeto de teste ANTES de usar no reel. Edição do cliente só com receita pronta.
+2. Antes de montar: juntar todos os pedidos numa lista verificável (fala/roteiro, enquadramento, inserts, GC, destaques, legenda, áudio, outro) em `ASSETS/pedidos.md`; cada item vira um checkbox conferido por número.
+3. Correção pontual: conferir só o trecho afetado (tira_quadros / folha_quadros no tempo), nunca render completo para descobrir se funcionou. Render completo: 1 no fim.
+4. Mesma falha 2x: parar, achar a causa, criar guarda ou teste que a reproduza (`licoes.py nova`).
+5. Estado curto: decisões, arquivos e pendências em `missao`/resumo; detalhes ficam nos arquivos, não na conversa.
+Medir no próximo reel: chamadas, intervenções do Pailer e nº de renders completos.
