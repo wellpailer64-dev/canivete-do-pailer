@@ -345,9 +345,9 @@ def _zoom_de(Wts, W, H, zoom_max):
 
 
 # ---------------------------------------------------------------- modo tripé (micro-trepidação de câmera parada)
-LARG_TRIPE = 960
+LARG_TRIPE = 480   # medido: erro 0,09 px em 1080p e 3,7× mais rápido que 960
 TRIPE_CRIT = (30, 1e-4)   # medido: 0,08 px e 1,7 s por s de vídeo; (60, 1e-5) é 20× mais lento sem ganho
-TRIPE_VERSAO = 3   # 3: recomeça a referência a cada troca de câmera
+TRIPE_VERSAO = 6   # 6: blocos paralelos em 480 px
 
 
 def _trocas_camera(path, a, b, limiar=0.3):
@@ -407,6 +407,47 @@ def tripe(path, a, b, taxa, W, H, on_pct=None, stop=None, janela_s=4.0):
     return Wts, float(np.mean(trem)) if trem else 0.0
 
 
+def _ecc_bloco(ref, mask, quadros, crit):
+    """quadros seguidos: cada um parte do resultado do anterior (converge em poucas iterações)"""
+    M = np.eye(2, 3, dtype=np.float32)
+    out = []
+    for g in quadros:
+        try:
+            _, M = cv2.findTransformECC(ref, cv2.GaussianBlur(g, (3, 3), 0).astype(np.float32), M,
+                                        cv2.MOTION_EUCLIDEAN, crit, mask, 3)
+        except cv2.error:
+            pass
+        out.append([M[0, 2], M[1, 2], math.atan2(M[1, 0], M[0, 0])])
+    return out
+
+
+def _ecc_paralelo(path, a, b, taxa, ref, mask, on_pct=None, stop=None, bloco=30):
+    """cada quadro só depende da referência: blocos de 1 s em todos os núcleos (o OpenCV solta o GIL);
+    dentro do bloco, partida quente do quadro anterior"""
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+    crit = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, *TRIPE_CRIT)
+    n_tot = max(1, int((b - a) * taxa))
+    nt = max(2, (os.cpu_count() or 4) - 2)
+    futs, par, buf = [], [], []
+    with ThreadPoolExecutor(nt) as ex:
+        for k, g in enumerate(_ler_cinza(path, a, b, taxa, LARG_TRIPE)):
+            if stop is not None and stop.is_set():
+                raise InterruptedError("Cancelado.")
+            buf.append(g)
+            if len(buf) == bloco:
+                futs.append(ex.submit(_ecc_bloco, ref, mask, buf, crit)); buf = []
+            while len(futs) > nt * 2:   # memória fixa
+                par += futs.pop(0).result()
+            if on_pct and k % 25 == 0:
+                on_pct(min(99, int(k * 100 / n_tot)))
+        if buf:
+            futs.append(ex.submit(_ecc_bloco, ref, mask, buf, crit))
+        for f in futs:
+            par += f.result()
+    return np.array(par, dtype=np.float64)
+
+
 def _tripe_plano(path, a, b, taxa, W, H, on_pct=None, stop=None, janela_s=4.0):
     """trava cada quadro numa referência pelo FUNDO (ECC euclidiano subpixel com máscara automática); deriva lenta
     (média de ~4 s) fica. Devolve (Wts frame→saída sem zoom, tremor_antes_px)."""
@@ -414,21 +455,8 @@ def _tripe_plano(path, a, b, taxa, W, H, on_pct=None, stop=None, janela_s=4.0):
     mask, ref = _mascara_fundo(path, a, b, taxa, stop)
     if ref is None:
         return [np.eye(3)], 0.0
-    crit = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, *TRIPE_CRIT)
-    M = np.eye(2, 3, dtype=np.float32)
-    par, n_tot = [], max(1, int((b - a) * taxa))
-    for k, g in enumerate(_ler_cinza(path, a, b, taxa, LARG_TRIPE)):
-        if stop is not None and stop.is_set():
-            raise InterruptedError("Cancelado.")
-        try:
-            _, M = cv2.findTransformECC(ref, cv2.GaussianBlur(g, (3, 3), 0).astype(np.float32), M,
-                                        cv2.MOTION_EUCLIDEAN, crit, mask, 3)
-        except cv2.error:
-            pass
-        par.append([M[0, 2] / s, M[1, 2] / s, math.atan2(M[1, 0], M[0, 0])])
-        if on_pct and k % 25 == 0:
-            on_pct(min(99, int(k * 100 / n_tot)))
-    par = np.array(par)
+    par, n_tot = _ecc_paralelo(path, a, b, taxa, ref, mask, on_pct, stop), max(1, int((b - a) * taxa))
+    par[:, :2] /= s
     jan = int(max(3, round(taxa * janela_s)) // 2 * 2 + 1)
     lent = np.stack([np.convolve(np.pad(par[:, i], jan // 2, mode="edge"), np.ones(jan) / jan, "valid")
                      for i in range(3)], 1)
