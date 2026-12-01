@@ -51,6 +51,16 @@ def _flags():
     return _creationflags() | (0x00004000 if os.name == "nt" else 0)   # abaixo do normal: a edição não engasga
 
 
+def _taxa_txt(taxa):
+    """taxa como fração exata (29.97 -> 30000/1001): decimal arredondado grava r_frame_rate torto"""
+    from fractions import Fraction
+    for n in (24, 30, 48, 60, 120):
+        if abs(float(taxa) - n * 1000 / 1001) < 0.01:
+            return f"{n * 1000}/1001"
+    fr = Fraction(float(taxa)).limit_denominator(1001)
+    return f"{fr.numerator}/{fr.denominator}"
+
+
 def _ler_cinza(path, a, b, taxa, larg):
     """gerador de quadros em cinza, largura larg, na taxa cravada (mesma contagem de quadros da renderização)"""
     from Functions.video_cutter import probe, _tempo_ffmpeg
@@ -337,7 +347,20 @@ def _zoom_de(Wts, W, H, zoom_max):
 # ---------------------------------------------------------------- modo tripé (micro-trepidação de câmera parada)
 LARG_TRIPE = 960
 TRIPE_CRIT = (30, 1e-4)   # medido: 0,08 px e 1,7 s por s de vídeo; (60, 1e-5) é 20× mais lento sem ganho
-TRIPE_VERSAO = 2
+TRIPE_VERSAO = 3   # 3: recomeça a referência a cada troca de câmera
+
+
+def _trocas_camera(path, a, b, limiar=0.3):
+    """instantes (absolutos) das trocas de câmera em [a, b] (ffmpeg scene); vídeo editado com vários planos"""
+    import re
+    cmd = [_ff(), "-v", "info", "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", path, "-an",
+           "-vf", f"scale=320:-2,select='gt(scene,{limiar})',showinfo", "-f", "null", "-"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        return []
+    return [a + float(t) for t in re.findall(r"pts_time:([0-9.]+)", r.stderr or "")]
 
 
 def _mascara_fundo(path, a, b, taxa, stop=None):
@@ -363,7 +386,28 @@ def _mascara_fundo(path, a, b, taxa, stop=None):
     return (m * 255).astype(np.uint8), np.median(pilha, 0).astype(np.float32)
 
 
-def tripe(path, a, b, taxa, W, H, on_pct=None, stop=None):
+def tripe(path, a, b, taxa, W, H, on_pct=None, stop=None, janela_s=4.0):
+    """vários planos (vídeo editado): um tripé por plano, cada um com sua referência e sua máscara"""
+    n_tot = max(1, int((b - a) * taxa))
+    marcas = sorted({int(round((t - a) * taxa)) for t in _trocas_camera(path, a, b)} - {0})
+    marcas = [k for k in marcas if 0 < k < n_tot]
+    if not marcas:
+        return _tripe_plano(path, a, b, taxa, W, H, on_pct, stop, janela_s)
+    Wts, trem, ini = [], [], 0
+    for fim in marcas + [n_tot]:
+        if fim - ini < 2:   # plano de 1 quadro: nada a travar
+            Wts += [np.eye(3)] * (fim - ini); ini = fim; continue
+        pa, pb = a + ini / taxa, a + fim / taxa
+        base = ini
+        w, t = _tripe_plano(path, pa, pb, taxa, W, H,
+                            (lambda p, base=base, n=fim - ini: on_pct(min(99, int((base + p * n / 100) * 100 / n_tot))))
+                            if on_pct else None, stop, janela_s)
+        w = (list(w) + [w[-1]] * (fim - ini))[:fim - ini]   # contagem exata do plano
+        Wts += w; trem.append(t); ini = fim
+    return Wts, float(np.mean(trem)) if trem else 0.0
+
+
+def _tripe_plano(path, a, b, taxa, W, H, on_pct=None, stop=None, janela_s=4.0):
     """trava cada quadro numa referência pelo FUNDO (ECC euclidiano subpixel com máscara automática); deriva lenta
     (média de ~4 s) fica. Devolve (Wts frame→saída sem zoom, tremor_antes_px)."""
     s = min(LARG_TRIPE, W) / W
@@ -385,7 +429,7 @@ def tripe(path, a, b, taxa, W, H, on_pct=None, stop=None):
         if on_pct and k % 25 == 0:
             on_pct(min(99, int(k * 100 / n_tot)))
     par = np.array(par)
-    jan = int(max(3, round(taxa * 4)) // 2 * 2 + 1)
+    jan = int(max(3, round(taxa * janela_s)) // 2 * 2 + 1)
     lent = np.stack([np.convolve(np.pad(par[:, i], jan // 2, mode="edge"), np.ones(jan) / jan, "valid")
                      for i in range(3)], 1)
     mat = lambda dx, dy, th: np.array([[math.cos(th), -math.sin(th), dx], [math.sin(th), math.cos(th), dy], [0, 0, 1.0]])
@@ -429,12 +473,12 @@ def renderizar(path, an, mats, saida, on_pct=None, stop=None):
     tamY, tamC = W * H, (W // 2) * (H // 2)
     n = (tamY + 2 * tamC) * bpp
     dec = [_ff(), "-v", "error", "-nostdin", "-ss", _tempo_ffmpeg(a), "-t", _tempo_ffmpeg(b - a), "-i", path, "-an",
-           "-vf", f"fps={taxa:.6f}", "-pix_fmt", pf, "-f", "rawvideo", "-"]
+           "-vf", f"fps={_taxa_txt(taxa)}", "-pix_fmt", pf, "-f", "rawvideo", "-"]
     gop = str(max(1, int(round(taxa / 2))))   # quadro-chave a cada ~0,5 s: busca rápida no editor
     tmp = saida + ".tmp.mp4"
     aud = (["-ss", _tempo_ffmpeg(a), "-t", _tempo_ffmpeg(b - a), "-i", path, "-map", "0:v:0", "-map", "1:a:0?",
             "-c:a", "aac", "-b:a", "256k"] if info.get("has_audio") else ["-map", "0:v:0"])
-    enc = [_ff(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", pf, "-s", f"{W}x{H}", "-r", f"{taxa:.6f}", "-i", "-",
+    enc = [_ff(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", pf, "-s", f"{W}x{H}", "-r", _taxa_txt(taxa), "-i", "-",
            *aud, *_codificador(dez), "-g", gop, *_args_cor(info, H), "-movflags", "+faststart", "-shortest", tmp]
     pd = subprocess.Popen(dec, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=_flags(), bufsize=n * 2)
     pe = subprocess.Popen(enc, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=_flags())
@@ -562,7 +606,7 @@ def estabilizar(path, a, b, cfg=None, on_pct=None, stop=None):
         t0 = time.time()
         W, H = max(2, info["width"] or 1920), max(2, info["height"] or 1080)
         taxa = float(info.get("fps_timeline") or 30.0)
-        Wts, tremor = tripe(path, a, b, taxa, W, H, lambda p: pct(int(p * 0.45)), stop)
+        Wts, tremor = tripe(path, a, b, taxa, W, H, lambda p: pct(int(p * 0.45)), stop, float(cfg.get("janela_s", 4.0)))
         zoom = _zoom_de(Wts, W, H, cfg["zoom_max"])
         Z = np.array([[zoom, 0, W / 2 * (1 - zoom)], [0, zoom, H / 2 * (1 - zoom)], [0, 0, 1]])
         an = {"W": W, "H": H, "taxa": taxa, "a": a, "b": b}
