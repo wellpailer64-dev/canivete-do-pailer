@@ -58,7 +58,10 @@ sus = []
 for i, c in enumerate(fala):
     ant, prox = (fala[i - 1] if i else None), (fala[i + 1] if i + 1 < len(fala) else None)
     p = M[c["m"]]["path"]
-    o, ss = onda_de(c)
+    try:
+        o, ss = onda_de(c)
+    except ValueError:   # vídeo sem trilha de áudio (vinheta/intro renderizada na trilha 0): não é fala
+        continue
     bordas = []
     for lado_f, t_f, fade_f, nb in (("início", c["s"], c.get("atin"), ant), ("fim", c["e"], c.get("atout"), prox)):
         # fade curto (<= 0,1 s) não protege palavra: borda com voz debaixo dele vai para conferir de ouvido (OUVIR, não REPROVADO)
@@ -70,6 +73,20 @@ for i, c in enumerate(fala):
         bordas.append(("início", c["s"], o.voz_na_borda(c["s"] - ss, "inicio")))
     if not (prox and prox["m"] == c["m"] and abs(prox["s"] - c["e"]) < 0.02) and not c.get("atout") and c["e"] - ss < o.dur - 0.05:
         bordas.append(("fim", c["e"], o.voz_na_borda(c["e"] - ss, "fim")))
+    # sílaba órfã (Reel 16, 29/11): o corte caiu na oclusão do "P" de "UF-PE" (vale de 150 ms) e a última sílaba
+    # (curta, seguida de pausa) ficou fora. Fim sem voz na borda, voz volta em <= 0,25 s e dura <= 0,8 s até pausa >= 0,2 s.
+    # só quando o descarte até o próximo corte da mesma fonte é curto (<= 1 s): frase abandonada longa é corte de propósito
+    if prox and prox["m"] == c["m"] and 0.25 <= prox["s"] - c["e"] <= 1.0 and c["e"] - ss < o.dur - 1.2:
+        te = c["e"] - ss
+        vv = [x for x in o.vales(te - 0.3, te + 1.2) if x[1] >= te - 0.03]
+        if vv and vv[0][0] <= te + 0.01 and vv[0][1] - te <= 0.25 and vv[0][1] - vv[0][0] < 0.25 and len(vv) > 1 \
+                and 0.15 <= vv[1][0] - vv[0][1] <= 0.8 and vv[1][1] - vv[1][0] >= 0.2:
+            fim_s = round(vv[1][0] + 0.07 + ss, 3)
+            st = c["st"] + (c["e"] - c["s"]) / (c.get("v") or 1)
+            sus.append({"st": round(st, 2), "fonte": os.path.basename(p), "lado": "fim", "t": round(c["e"], 3), "voz": 0,
+                        "sugerido": fim_s, "vale": True, "ouvido": "sílaba órfã depois do corte"})
+            print(f"{st:7.2f}s {os.path.basename(p)[-14:]} fim {c['e']:.2f} voz na borda: sílaba órfã logo depois do corte"
+                  f" ({vv[0][1] + ss:.2f}-{vv[1][0] + ss:.2f}) | sugerido {fim_s:.2f}")
     for lado, t, v in bordas:
         if v < BORDA_LIM:
             continue

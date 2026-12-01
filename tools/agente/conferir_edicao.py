@@ -27,9 +27,16 @@ ap.add_argument("--sem-ouvir", action="store_true")
 ap.add_argument("--forcar", action="store_true", help="reconferir mesmo sem o projeto ter mudado desde o último REPROVADO")
 a = ap.parse_args()
 
+# Um render ausente ou vazio nunca pode passar pela conferência do projeto.
+if a.render and (not os.path.isfile(a.render) or os.path.getsize(a.render) == 0):
+    print(f"REPROVADO: render ausente ou vazio: {a.render}; exporte e aguarde o término antes de conferir")
+    sys.exit(1)
+
 # Guarda anti-repetição (lição do harness, 2026-11-27): reconferir um projeto que não mudou desde o último REPROVADO só gasta chamada.
 _ULTIMA = "D:/Kanivete/Cache/vigia_falhas/conferir_ultima.json"
 _chave = os.path.abspath(a.projeto).lower() + "|" + a.timeline + "|" + str(a.sem_ouvir)
+if a.render:
+    _chave += "|" + os.path.abspath(a.render).lower() + "|" + str(os.stat(a.render).st_mtime_ns) + "|" + str(os.path.getsize(a.render))
 try:
     _mem = json.load(open(_ULTIMA, encoding="utf-8"))
 except Exception:
@@ -51,13 +58,15 @@ ruins = 0
 
 # regra -> conserto exato (ferramenta/API), impresso uma vez por regra reprovada
 CONSERTOS = (
-    ("legenda começa em minúscula", "tools/agente/legenda_caixa.py (ou reel_fala.py já aplica) e regravar a legenda"),
+    ("legenda começa em minúscula", "tools/agente/polir_legendas.py projeto --aplicar (projeto fora do reel_fala); tools/agente/legenda_caixa.py (ou reel_fala.py já aplica) e regravar a legenda"),
     ("legenda", "estilo da legenda: sem caixa, sem maiúsculas, sombra opacidade 100 (metodo-edicao-video.md, seção Legenda)"),
     ("voz repetida", "tools/agente/fechar_emenda.py projeto TEMPO --aplicar"),
     ("mídia offline", "tools/agente/trocar_midia.py projeto \"nome antigo\" novo.mp4 --aplicar"),
     ("início de corte", "tools/agente/checar_cortes.py projeto --timeline NOME (ver a borda) e recuar/avançar o corte; fade cp 0,04 s"),
     ("fim de corte", "tools/agente/checar_cortes.py projeto --timeline NOME (ver a borda) e recuar/avançar o corte; fade cp 0,04 s"),
-    ("voz desigual", "igualar o ganho dos cortes (reel_fala.py nivela sozinho)"),
+    ("voz desigual", "tools/agente/polir_legendas.py projeto --aplicar (projeto fora do reel_fala); igualar o ganho dos cortes (reel_fala.py nivela sozinho)"),
+    ("legenda com buraco", "tools/agente/polir_legendas.py projeto --aplicar (projeto fora do reel_fala); nunca apagar legenda sob destaque/GC: subir com estilo.py (reel_fala._afastar_legenda; app sobe sozinho)"),
+    ("legenda encavala no GC", "tools/agente/polir_legendas.py projeto --aplicar (projeto fora do reel_fala); subir a legenda no trecho do GC: estilo {py: 35} (reel_fala.PY_SOBE)"),
     ("buraco preto", "fechar o espaço (ripple) ou cobrir com B-roll; conferir por (tr,x)"),
     ("zoom no clipe", "tirar o movimento do clipe e usar camada de ajuste com zoom"),
     ("trilha dividida", "unir os clipes na mesma trilha sem sobreposição (par v/a pelo lk)"),
@@ -78,7 +87,7 @@ def relato(grau, regra, texto):
     print(f"  {grau:10} {regra}: {texto}")
     if grau == "REPROVADO" and regra not in _regras:
         _regras.append(regra)
-        c = next((c for k, c in CONSERTOS if regra.startswith(k)), None) or ("pessoas_repetidas.py: trocar um dos clipes" if "pessoa" in regra else "")
+        c = max(((k, c) for k, c in CONSERTOS if regra.startswith(k)), key=lambda kc: len(kc[0]), default=(None, None))[1] or ("pessoas_repetidas.py: trocar um dos clipes" if "pessoa" in regra else "")
         if c:
             print(f"             conserto: {c}")
 
@@ -127,7 +136,7 @@ for q in seqs:
     if legs:
         if e.get("fundo") == "caixa" or not e:
             relato("REPROVADO", "legenda", "com caixa ou sem estilo definido")
-        if e.get("maiusc") or any(l["texto"].isupper() and sum(ch.isalpha() for ch in l["texto"]) > 3 for l in legs):
+        if e.get("maiusc") or any(l["texto"].isupper() and len(l["texto"].split()) >= 2 and sum(ch.isalpha() for ch in l["texto"]) > 3 for l in legs):
             relato("REPROVADO", "legenda", "em maiúsculas")
         if e and not (e.get("sOn") and int(e.get("sOp", 0)) == 100):
             relato("REPROVADO", "legenda", "sombra precisa de opacidade 100")
@@ -140,6 +149,18 @@ for q in seqs:
         # troca de enquadramento no mesmo trecho da fonte não é troca de cena; só avisa
         if cruz:
             relato("OUVIR", "legenda atravessa corte", f"{len(cruz)}, a primeira em {cruz[0]['st']:.2f} s: '{cruz[0]['texto']}'")
+        # 28/11 Reel 16: legenda sumia sob destaque/GC (buraco de ~3 s na fala) ou passava por cima do GC
+        fim_fala = min([c["st"] for c in cs if "FINAL" in str(M.get(c.get("m"), {}).get("name", "")).upper()] or [1e9])
+        buracos = [(round(a["en"], 2), round(b["st"], 2)) for a, b in zip(ls, ls[1:]) if b["st"] - a["en"] > 1.0 and b["st"] < fim_fala]
+        if buracos:
+            relato("REPROVADO", "legenda com buraco", f"{len(buracos)}: {buracos[:5]} (fala sem legenda > 1 s)")
+        # horizontal: legenda embaixo do GC é o certo (Pailer 29/11); GC renderizado só conta no vertical
+        vert_ = float(q.get("h") or d.get("h") or 1920) > float(q.get("w") or d.get("w") or 1080)
+        gcs = [(c["st"], c["st"] + (c["e"] - c["s"]) / (c.get("v") or 1)) for c in cs if c.get("x") != "a" and c["st"] < fim_fala
+               and ((vert_ and os.path.basename(str(M.get(c.get("m"), {}).get("name", ""))).upper().startswith("GC ")) or (c.get("tx") and str(c["tx"].get("t", "")).strip()))]
+        encav = [l for l in legs if not (l.get("estilo") or {}).get("py") and any(l["st"] < b - 0.05 and l["en"] > a + 0.05 for a, b in gcs)]
+        if encav:
+            relato("REPROVADO", "legenda encavala no GC", f"{len(encav)}, a primeira em {encav[0]['st']:.2f} s: '{encav[0]['texto']}'")
         print(f"  {'ok':10} legendas: {len(legs)}")
     falta = [c for c in cs if M.get(c.get("m"), {}).get("path") and not os.path.isfile(M[c["m"]]["path"]) and not M[c["m"]].get("comp")]
     if falta:
@@ -186,7 +207,8 @@ for q in seqs:
     lado_ = float(q.get("w") or d.get("w") or 1080)
     tam = float(e.get("tam") or 3.5)
     tam = tam * float(q.get("h") or d.get("h") or 1920) / 100 if tam <= 10 else tam
-    largas = [l for l in legs if largura(l["texto"], tam) > lado_ * 880 / 1080]
+    # legenda quebrada em linhas (\n) mede a linha mais larga, não o texto inteiro
+    largas = [l for l in legs if max(largura(t, tam) for t in l["texto"].split("\n")) > lado_ * 880 / 1080]
     if largas:
         relato("REPROVADO", "legenda encosta na borda", "; ".join(f"{l['st']:.1f} '{l['texto']}'" for l in largas[:5]))
     for t_ in [c for c in cs if c.get("tx", {}).get("fOn")]:
@@ -225,7 +247,10 @@ for q in seqs:
             relato("OLHAR", "folha de rostos", r_["folha"])
 if a.render:
     print("## render", os.path.basename(a.render))
-    som = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", a.render, "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    medicao = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", a.render, "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    som = medicao.stderr
+    if medicao.returncode != 0:
+        relato("REPROVADO", "render ilegível", "FFmpeg não conseguiu ler o arquivo; confira o log da exportação")
     i = re.findall(r"^\s+I:\s+(-?[\d.]+) LUFS", som, re.M)
     p = re.findall(r"^\s+Peak:\s+(-?[\d.]+) dBFS", som, re.M)
     if i and not -16.5 <= float(i[-1]) <= -13.5:

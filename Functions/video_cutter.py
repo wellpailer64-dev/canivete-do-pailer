@@ -1134,8 +1134,22 @@ def _instalar_proxy(tmp, proxy, work):
             os.replace(tmp, proxy)
         return proxy
     except OSError as e:
+        # duas aberturas do mesmo projeto ao mesmo tempo: a outra já instalou a prévia e o player a segura aberta
+        # (WinError 32). A prévia que já está lá serve; descarta a nossa em vez de derrubar a abertura (tela vazia).
+        for _ in range(5):
+            if os.path.isfile(proxy) and os.path.getsize(proxy) > 0:
+                _apagar_item(tmp)
+                return proxy
+            time.sleep(0.4)
+            try:
+                os.replace(tmp, proxy)
+                return proxy
+            except OSError:
+                pass
         print("[proxy] pasta Proxy indisponível, fica no cache:", e)
         cache = os.path.join(work, os.path.basename(proxy))
+        if os.path.normcase(os.path.abspath(cache)) == os.path.normcase(os.path.abspath(proxy)):
+            return tmp   # mesmo lugar e travado: usa o arquivo novo com outro nome
         _apagar_item(proxy)
         os.replace(tmp, cache)
         return cache
@@ -2522,6 +2536,20 @@ def _fim_mix(c):
     return c[0] + (c[2] - c[1]) / c[5]
 
 
+_RUBBER = []
+
+
+def _tem_rubberband():
+    """O ffmpeg do Kanivete tem o filtro rubberband? (conferido uma vez)"""
+    if not _RUBBER:
+        try:
+            r = subprocess.run([FFMPEG if "FFMPEG" in globals() else "ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True, timeout=20)
+            _RUBBER.append("rubberband" in r.stdout)
+        except Exception:
+            _RUBBER.append(False)
+    return _RUBBER[0]
+
+
 def _filtro_velocidade(vel, tom):
     """Velocidade do som: atempo (mantém o tom; cada estágio aceita 0,5 a 100) ou, sem manter o tom,
     reamostragem (como fita mais rápida)."""
@@ -2529,6 +2557,9 @@ def _filtro_velocidade(vel, tom):
         return ""
     if not tom:
         return f",asetrate={48000 * vel:.3f},aresample=48000"
+    if _tem_rubberband() and 0.5 <= vel <= 4:
+        # voz: o rubberband mantém o tom e o timbre (formantes) melhor que o atempo, sobretudo acima de 1,3x
+        return f",rubberband=tempo={vel:.6f}:pitch=1:formant=preserved:transients=smooth"
     partes, v = [], vel
     while v < 0.5:
         partes.append("atempo=0.5")
@@ -4367,6 +4398,11 @@ def exportar_video(path, segmentos, formato_saida="mp4", qualidade="medium", res
         else:
             _ultimo_motivo_placa[0] = args_placa.get("_motivo") or ""
             if _ultimo_motivo_placa[0]:
+                try:   # recusa de saída também fica no arquivo (antes só a falha no meio ficava)
+                    with open(os.path.join(_midia_dir(), "placa_motivo_ultimo.txt"), "w", encoding="utf-8") as _f:
+                        _f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\nrecusa: " + _ultimo_motivo_placa[0] + "\n")
+                except Exception:
+                    pass
                 prog(0, "Processador · " + _ultimo_motivo_placa[0])
     elif (janela is None and camadas and not saida and not previa_h and not alfa
           and not FORMATOS_SAIDA.get(str(formato_saida).lower(), {}).get("audio_only")):
