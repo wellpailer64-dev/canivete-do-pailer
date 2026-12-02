@@ -2923,7 +2923,20 @@ function veDeckCarregar(x, mid, tag) {
 function veDeckRecuperar(player) {
     if (!player.error || player.error.code !== 3) return false;
     const fonte = player.getAttribute('src'), agora = Date.now();
-    if (!fonte || (player._veErroFonte === fonte && agora - player._veErroEm < 30000)) return false;
+    if (!fonte) return false;
+    if (player._veErroFonte === fonte && agora - player._veErroEm < 30000) {
+        // 2026-12-02: falhou de novo logo após recarregar = a prévia leve está corrompida (não é falha passageira).
+        // Pede ao Python para conferir e refazer; a URL nova chega por veOnMidia e o monitor volta sozinho.
+        const mid = player === veVideo() ? veMid(VE.clips[VE.cur]) : player._mid;
+        const m = VE.media && VE.media[mid], api = window.pywebview && window.pywebview.api;
+        if (m && m.path && api && api.ve_preparar_midia && player._veRefeito !== fonte) {
+            player._veRefeito = fonte;
+            veToast('Prévia deste vídeo veio corrompida: refazendo...');
+            api.ve_preparar_midia(m.path, mid, true, false, false);
+            return true;
+        }
+        return false;
+    }
     player._veErroFonte = fonte;
     player._veErroEm = agora;
     const tempo = player.currentTime;

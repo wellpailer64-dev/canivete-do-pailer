@@ -1072,6 +1072,33 @@ def _proxy_existente(work, lado, alfa=False):
     return None
 
 
+def _log_previa(path, rc, motivo):
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "previa_falhas.log"), "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} | {path} | rc={rc} | {motivo}\n")
+    except OSError:
+        pass
+
+
+def _proxy_decodifica(p, dur=0):
+    """True se a prévia decodifica sem erro em 1 s do começo, do meio e do fim."""
+    if not os.path.isfile(p) or os.path.getsize(p) <= 0:
+        return False
+    pontos = [([], ["-t", "1"]), (["-sseof", "-1"], [])]   # (antes do -i, depois do -i)
+    if dur and dur > 6:
+        pontos.insert(1, (["-ss", f"{dur / 2:.2f}"], ["-t", "1"]))
+    for antes, depois in pontos:
+        try:
+            r = subprocess.run([ffmpeg_path(), "-hide_banner", "-v", "error", *antes, "-i", p, *depois,
+                                "-map", "0:v:0", "-f", "null", "-"], capture_output=True, timeout=30,
+                               creationflags=_creationflags())
+        except Exception:
+            return True   # não deu para conferir: não descarta
+        if r.returncode != 0 or r.stderr.strip():
+            return False
+    return True
+
+
 def _proxy_integro(p):
     """Prévia corrompida (ex.: gravada com o disco cheio) deixava o preview preto. Decodifica 1 s do começo e do fim;
     falhou → renomeia para .corrompido e a prévia é refeita. Resultado guardado em <proxy>.ok (só reconfere se mudar)."""
@@ -1080,16 +1107,11 @@ def _proxy_integro(p):
         assin = f"{os.path.getsize(p)}:{int(os.path.getmtime(p))}"
         if os.path.isfile(marca) and open(marca, encoding="utf-8").read() == assin:
             return True
-        ruim = False
-        for pos in (["-t", "1"], ["-sseof", "-1"]):
-            r = subprocess.run([ffmpeg_path(), "-hide_banner", "-v", "error", "-xerror", *pos[:0],
-                                *(pos if pos[0] == "-sseof" else []), "-i", p, *(pos if pos[0] == "-t" else []),
-                                "-map", "0:v:0", "-f", "null", "-"], capture_output=True, timeout=30,
-                               creationflags=_creationflags())
-            if r.returncode != 0 or r.stderr.strip():
-                ruim = True
-                break
-        if not ruim:
+        try:
+            dur = float(_probe_ffprobe(p).get("duration") or 0)
+        except Exception:
+            dur = 0
+        if _proxy_decodifica(p, dur):
             with open(marca, "w", encoding="utf-8") as f:
                 f.write(assin)
             return True
@@ -1374,7 +1396,16 @@ def gerar_proxy(path, info, out, on_pct, stop_event=None, thumbs_dir=None, thumb
         if cmd is None:
             continue
         rc, err = _run_progress(cmd, dur, on_pct, stop_event, baixa=True)
-        if rc == 0 or (stop_event is not None and stop_event.is_set()):
+        if stop_event is not None and stop_event.is_set():
+            break
+        # 2026-12-02: a placa (NVENC) entregou prévia embaralhada (NAL inválido) com código 0 e o monitor ficou
+        # preto. Decodifica começo, meio e fim antes de aceitar; ruim → a próxima tentativa (no fim, processador).
+        if rc == 0 and not info.get("alfa") and not _proxy_decodifica(out, dur):
+            _log_previa(path, rc, "prévia corrompida pela " + fazer.__name__ + ", refazendo")
+            _apagar_item(out)
+            rc, err = 1, "prévia corrompida"
+            continue
+        if rc == 0:
             break
     parado = stop_event is not None and stop_event.is_set()
     if not parado and not (rc == 0 and os.path.exists(out)):
@@ -1751,6 +1782,9 @@ def _proxy_parcial(path, info, work, lado, trechos, chave, prioridade, emit, sto
     tmp = os.path.join(work, f"{_nome_parcial(lado)}.{os.getpid()}.tmp.mp4")
     with _VAGAS_PROXY.vaga(chave, prioridade):
         ok, err = _gerar_proxy_parcial(path, info, tmp, faixas, lambda p: emit({"stage": "proxy", "pct": p}), stop_event, lado)
+    if ok and not _proxy_decodifica(tmp, float(info.get("duration") or 0)):   # placa entregou prévia embaralhada
+        _log_previa(path, 0, "prévia parcial corrompida, segue a completa")
+        ok, err = False, "prévia parcial corrompida"
     if not ok:
         _apagar_item(tmp)
         print("[proxy parcial] não deu, segue a completa:", (err or "")[-300:])
