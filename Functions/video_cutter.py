@@ -1081,21 +1081,34 @@ def _log_previa(path, rc, motivo):
 
 
 def _proxy_decodifica(p, dur=0):
-    """True se a prévia decodifica sem erro em 1 s do começo, do meio e do fim."""
+    """True se a prévia decodifica sem erro do começo ao fim.
+    2026-12-03: amostrar 1 s no começo/meio/fim deixou passar NAL embaralhado aos 11 s (monitor preto no meio do clipe);
+    agora decodifica tudo (720p sem áudio é rápido) e grava "<prévia>.ok" com tamanho e data: a próxima abertura não refaz."""
     if not os.path.isfile(p) or os.path.getsize(p) <= 0:
         return False
-    pontos = [([], ["-t", "1"]), (["-sseof", "-1"], [])]   # (antes do -i, depois do -i)
-    if dur and dur > 6:
-        pontos.insert(1, (["-ss", f"{dur / 2:.2f}"], ["-t", "1"]))
-    for antes, depois in pontos:
-        try:
-            r = subprocess.run([ffmpeg_path(), "-hide_banner", "-v", "error", *antes, "-i", p, *depois,
-                                "-map", "0:v:0", "-f", "null", "-"], capture_output=True, timeout=30,
-                               creationflags=_creationflags())
-        except Exception:
-            return True   # não deu para conferir: não descarta
-        if r.returncode != 0 or r.stderr.strip():
-            return False
+    st = os.stat(p)
+    marca, assinatura = p + ".ok", f"{st.st_size}:{int(st.st_mtime)}"
+    try:
+        with open(marca, encoding="utf-8") as fm:
+            if fm.read().strip() == assinatura:
+                return True
+    except OSError:
+        pass
+    try:
+        r = subprocess.run([ffmpeg_path(), "-hide_banner", "-v", "error", "-i", p, "-map", "0:v:0", "-an",
+                            "-f", "null", "-"], capture_output=True, timeout=max(60, int((dur or 0) * 0.5) + 60),
+                           creationflags=_creationflags())
+    except Exception:
+        return True   # não deu para conferir: não descarta
+    if r.returncode != 0 or r.stderr.strip():
+        return False
+    if ".tmp." in os.path.basename(p):   # arquivo temporário vai ser renomeado: marca ficaria órfã
+        return True
+    try:
+        with open(marca, "w", encoding="utf-8") as fm:
+            fm.write(assinatura)
+    except OSError:
+        pass
     return True
 
 
@@ -4340,7 +4353,21 @@ def _export_usa_fonte(segmentos, audio_segmentos=None, camadas=None, audio_clipe
     return False
 
 
-def exportar_video(path, segmentos, formato_saida="mp4", qualidade="medium", resolucao="original",
+def exportar_video(*a, **k):
+    """Exportação final: antes de tudo para o render de prévia do próprio app (ele ocupava a placa e jogava a exportação
+    no processador, 2026-12-01) e o segura até o fim. Prévia, Comp e áudio puro seguem direto."""
+    final = not (k.get("saida") or k.get("previa_h") or k.get("alfa") or k.get("janela") is not None)
+    if not final:
+        return _exportar_video(*a, **k)
+    from Functions import render_cache
+    render_cache.segurar_para_exportacao(True)
+    try:
+        return _exportar_video(*a, **k)
+    finally:
+        render_cache.segurar_para_exportacao(False)
+
+
+def _exportar_video(path, segmentos, formato_saida="mp4", qualidade="medium", resolucao="original",
                    usar_gpu=True, pasta_saida=None, on_progress=None, stop_event=None, sem_audio=False,
                    camadas=None, audio_segmentos=None, duracao=None, audio_clipes=None, legendas=None, quadro=None,
                    saida=None, previa_h=0, proc_holder=None, opcoes=None, alfa=False, alfa_leve=False, janela=None):
