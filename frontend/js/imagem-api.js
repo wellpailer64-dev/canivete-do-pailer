@@ -295,6 +295,9 @@ const KNV = {
     // Remover plano de fundo (IA): máscara do assunto; aplicar = true deixa os pixels já recortados
     // (recorte profissional: matting + filtro guiado + cores sem o fundo misturado, ~30 s; rapido = só a máscara lite, ~5 s)
     async removerFundo({ aplicar = false, rapido = false } = {}) {
+        // agente pediu: rasteriza sem perguntar (o pop-up "Rasterizar a camada?" travava a chamada sem ninguém clicar)
+        const L = ieAtiva(IE.doc);
+        if (L && !['pixel', 'grupo', 'ajuste'].includes(L.tipo)) ieRasterizar(L);
         await ieRemoverFundo(IE.doc, { rapido });
         if (aplicar && ieAtiva(IE.doc).m) await ieCmd('mascaraAplicar');
         return KNV.info();
