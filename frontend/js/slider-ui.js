@@ -84,7 +84,7 @@ function sdMontarUI() {
     sdMontarMesa(); sdMontarLista(); sdMontarPaineis(); if (typeof sdcMontar === 'function') sdcMontar(); if (typeof sdDockAplicar === 'function') sdDockAplicar();
     raiz.addEventListener('mousedown', e => { SDU.foco = e.target.closest('#sd-lista') ? 'lista' : e.target.closest('#sd-mesa') ? 'mesa' : SDU.foco; }, true);
     SD.ouvintes.push(sdAoMudar);
-    new ResizeObserver(() => { if (SDU.ajustar) sdAjustarZoom(); }).observe(sdEl('sd-mesa'));
+    new ResizeObserver(() => { if (SDU.ajustar) sdAjustarZoom('ro'); }).observe(sdEl('sd-mesa'));
     sdApi() && sdApi().ve_fontes().then(r => { SDU.fontes = (r && r.fontes) || []; sdEl('sd-fontes').innerHTML = SDU.fontes.map(f => `<option value="${sdEsc(f)}">`).join(''); }).catch(() => {});
 }
 function sdAoMudar(q) {
@@ -295,9 +295,15 @@ async function sdExportarPptx() { const r = await sdUi('exportar', { formato: 'p
 function sdAlternar(k) { const cs = sdAlvos({}); const v = !cs.every(c => c[k]); return sdUi('editar', { [k]: v || null }); }
 
 // ───────────── zoom ─────────────
-function sdAjustarZoom() {
+function sdAjustarZoom(origem) {
     const m = sdEl('sd-mesa'); if (!m || !SD.doc || !m.clientWidth) return;
-    SDU.z = Math.max(0.05, Math.min((m.clientWidth - 64) / SD.doc.largura, (m.clientHeight - 64) / SD.doc.altura));
+    // anti-tremor: o papel muda de tamanho → a barra de rolagem aparece/some → a mesa "muda" → novo zoom (laço).
+    // Mesmo tamanho = nada a fazer; variação pequena (barra de rolagem, ≤ 24 px) dentro de 300 ms do último ajuste = ignora.
+    const tam = m.clientWidth + 'x' + m.clientHeight, agora = performance.now(), ult = SDU._zUlt;
+    if (origem === 'ro' && ult && ult.tam === tam && ult.doc === SD.doc.largura + 'x' + SD.doc.altura) return;
+    if (origem === 'ro' && ult && agora - ult.t < 300 && Math.abs(m.clientWidth - ult.w) <= 24 && Math.abs(m.clientHeight - ult.h) <= 24) return;
+    SDU._zUlt = { tam, w: m.clientWidth, h: m.clientHeight, t: agora, doc: SD.doc.largura + 'x' + SD.doc.altura };
+    SDU.z =Math.max(0.05, Math.min((m.clientWidth - 64) / SD.doc.largura, (m.clientHeight - 64) / SD.doc.altura));
     sdAplicarZoom();
 }
 function sdAplicarZoom() {
