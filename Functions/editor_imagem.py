@@ -2237,6 +2237,7 @@ def salvar_iknv(spec):
     if not destino.lower().endswith(EXT_IKNV):
         destino += EXT_IKNV
     try:
+        os.makedirs(os.path.dirname(destino) or ".", exist_ok=True)   # pasta nova (ex.: Photo/Arquivadas)
         dados = spec["documento"]
         dados = json.loads(dados) if isinstance(dados, str) else dados
         dados.update({"formato": FORMATO_IKNV, "versao": VERSAO_IKNV, "app": "KANIVETE"})

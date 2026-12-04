@@ -21,17 +21,40 @@ function ieRecInt(nome) {
     return L;
 }
 // o agente cria um documento por arte; sem isso as abas antigas ficavam abertas gastando RAM e memória.
-// Fecha só os criados pela API que já estão salvos. O que o Pailer abriu, ou tem alteração não salva, fica.
-function ieApiFecharAnteriores() {
-    for (const d of IE.docs.slice()) if (d.pelaApi && !d.sujo) ieFecharDoc(d, true);
+// Cada documento da API tem DONO (agente/aba que o criou, via KNV.como). Um agente só fecha as abas ultrapassadas DELE:
+// nunca a de outro agente que trabalha ao mesmo tempo, nem a que o Pailer abriu. Ultrapassada = criada pela API, não é a
+// atual do dono e (já salva, ou mudada mas arquivada em Photo/Arquivadas antes de fechar: nada se perde).
+const IE_ARQUIVADAS = 'D:/Kanivete/Photo/Arquivadas';
+const ieDonoAtual = () => (window.KNV && KNV._dono) || null;
+async function ieApiFecharAnteriores({ minutos = 0, dono = ieDonoAtual(), incluirAtual = false } = {}) {
+    const agora = Date.now(), fechadas = [], mantidas = [];
+    const atualDoDono = dono && !incluirAtual ? (IE.donoDoc || {})[dono] : null;
+    for (const d of IE.docs.slice()) {
+        if (!d.pelaApi || (d.dono || null) !== dono || d === atualDoDono || d._fechando) continue;
+        if (minutos && agora - (d.ultimoUso || d.criadoEm || agora) < minutos * 60000) continue;
+        d._fechando = true;
+        try {
+            if (d.sujo) {
+                const dest = `${IE_ARQUIVADAS}/${String(d.nome || 'sem-titulo').replace(/[\/:*?"<>|]+/g, '_')}-${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}.iknv`;
+                if (!(await ieSalvarIknv(d, dest))) throw new Error('não arquivou, aba mantida');
+            }
+            await ieFecharDoc(d, true); fechadas.push(d.nome);
+        } catch (e) { d._fechando = false; mantidas.push(`${d.nome}: ${e.message || e}`); }
+    }
+    return { fechadas, mantidas };
 }
+// limpeza por tempo: aba do agente parada há mais de N minutos e já ultrapassada some sozinha (a do Pailer nunca)
+if (!window._kvLimpezaAbas) window._kvLimpezaAbas = setInterval(() => {
+    const donos = new Set((IE.docs || []).filter(d => d.pelaApi).map(d => d.dono || null));
+    donos.forEach(dn => ieApiFecharAnteriores({ minutos: 30, dono: dn }));
+}, 5 * 60000);
 const KNV = {
     // ── documento ──
     novo(nome = 'Sem título', w = 1080, h = 1080, fundo = 'branco') {
         if (typeof switchTool === 'function' && !document.querySelector('#page-editor-imagem.active')) switchTool('editor-imagem');
-        ieApiFecharAnteriores();
+        ieApiFecharAnteriores({ incluirAtual: true });
         const d = ieNovoDoc2(nome, w, h, 72, fundo);
-        d.pelaApi = true;
+        d.pelaApi = true; d.criadoEm = Date.now();
         return { id: d.id, w: d.w, h: d.h };
     },
     doc(id) { if (id != null) { const d = IE.docs.find(x => x.id === id || x.nome === id); if (d) ieMostrarDoc(d); } const d = IE.doc; return d && { id: d.id, nome: d.nome, w: d.w, h: d.h }; },
@@ -428,7 +451,7 @@ const KNV = {
     },
     // projeto do editor (.iknv): salvar e abrir para continuar de onde parou (camadas, máscaras, efeitos, texto)
     async salvar(path) { await ieSalvarIknv(IE.doc, path); IE.doc.sujo = false; return path; },
-    async abrir(path) { const antes = new Set(IE.docs); ieApiFecharAnteriores(); await ieAbrirArquivo(path); for (const d of IE.docs) if (!antes.has(d)) d.pelaApi = true; await KNV._quadro(); return KNV.doc(); },
+    async abrir(path) { const antes = new Set(IE.docs); ieApiFecharAnteriores({ incluirAtual: true }); await ieAbrirArquivo(path); for (const d of IE.docs) if (!antes.has(d)) { d.pelaApi = true; d.criadoEm = Date.now(); } await KNV._quadro(); return KNV.doc(); },
     async fecharDoc() { const d = IE.doc; if (d) await ieFecharDoc(d, true); return KNV.doc(); },
     async fecharTudo() { for (const d of IE.docs.slice()) await ieFecharDoc(d, true); return true; },
 
@@ -1414,3 +1437,45 @@ const KNV = {
     },
 };
 window.KNV = KNV;
+
+// ── dois agentes no mesmo Photo ──
+// IE.doc é UM só (o documento da tela). Chamada solta de KNV.* age nele; se outro agente trocar de aba no meio, a ordem cai
+// no documento errado. KNV.como(dono) devolve a mesma API presa ao documento do dono: cada chamada entra numa fila única
+// (nenhuma se mistura com a outra nos awaits), reativa o documento do dono antes de rodar e marca de quem é cada doc novo.
+//   const A = KNV.como('aba321'); await A.novo('Flyer', 1080, 1350); await A.cena(html);   // B = KNV.como('aba322') idem
+// Dono sem documento ainda: a primeira chamada age no que está na tela (use novo/abrir primeiro).
+// KNV.abas() lista as abas com dono; KNV.limparAbas({minutos}) fecha as ultrapassadas do dono.
+let ieFilaKNV = Promise.resolve();
+KNV.como = function (dono) {
+    dono = String(dono || '').trim() || null;
+    return new Proxy(KNV, {
+        get(alvo, nome) {
+            const v = alvo[nome];
+            if (typeof v !== 'function' || nome === 'como') return v;
+            return (...args) => {
+                const rodar = async () => {
+                    IE.donoDoc = IE.donoDoc || {};
+                    const meu = IE.donoDoc[dono];
+                    if (meu && IE.docs.includes(meu) && IE.doc !== meu) ieMostrarDoc(meu);
+                    else if (meu && !IE.docs.includes(meu)) delete IE.donoDoc[dono];
+                    const antes = new Set(IE.docs), anterior = alvo._dono;
+                    alvo._dono = dono;
+                    try { return await v.apply(alvo, args); }
+                    finally {
+                        alvo._dono = anterior;
+                        const novos = IE.docs.filter(d => !antes.has(d));
+                        for (const d of novos) { d.dono = dono; d.pelaApi = true; d.criadoEm = d.criadoEm || Date.now(); }
+                        if (novos.length) IE.donoDoc[dono] = novos[novos.length - 1];
+                        const doc = IE.donoDoc[dono]; if (doc) doc.ultimoUso = Date.now();
+                    }
+                };
+                const r = ieFilaKNV.then(rodar, rodar);
+                ieFilaKNV = r.catch(() => {});
+                return r;
+            };
+        },
+    });
+};
+KNV.abas = () => IE.docs.map(d => ({ id: d.id, nome: d.nome, dono: d.dono || null, pelaApi: !!d.pelaApi, sujo: !!d.sujo, atual: d === IE.doc,
+    doDono: !!d.dono && (IE.donoDoc || {})[d.dono] === d, paradoMin: d.ultimoUso ? Math.round((Date.now() - d.ultimoUso) / 60000) : null }));
+KNV.limparAbas = (o = {}) => ieApiFecharAnteriores({ minutos: o.minutos || 0, dono: o.dono !== undefined ? o.dono : ieDonoAtual() });
