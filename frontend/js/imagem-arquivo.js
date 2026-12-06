@@ -250,6 +250,7 @@ function ieMostrarDoc(doc) {
     if (doc && IE.ferr === 'corte') IE_CORTE.ativar(doc);
     ieAbasRender();
     ieTudo(doc);
+    if (doc && (doc._reajustar || ieVistaFracaoVisivel(doc) < 0.05)) ieAjustarVista(doc);   // canvas perdido fora da tela
     ieHistRender();
     ieOpcoesRender();
     ieStatusRender();

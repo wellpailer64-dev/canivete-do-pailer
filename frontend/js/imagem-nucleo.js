@@ -1313,12 +1313,38 @@ function ieVistaTam() {
 function ieAjustarVista(doc = IE.doc) {
     if (!doc) return;
     const { w, h } = ieVistaTam();
+    if (w < 80 || h < 80) { doc._reajustar = true; return; }   // Photo escondido (arte montada pelo agente): encaixa ao aparecer
+    doc._reajustar = false;
     const z = Math.min((w - 60) / doc.w, (h - 60) / doc.h, 1 / ieDpr());   // no máximo 100% (de verdade)
     doc.zoom = Math.max(0.01, z);
     doc.px = Math.round((w - doc.w * doc.zoom) / 2);
     doc.py = Math.round((h - doc.h * doc.zoom) / 2);
     ieDesenharVista(); ieDesenharSobre(); ieStatusRender?.();
 }
+// fração visível do documento na vista (0 = canvas fora da tela)
+function ieVistaFracaoVisivel(doc = IE.doc) {
+    if (!doc || !doc.zoom) return 0;
+    const { w, h } = ieVistaTam();
+    const dw = doc.w * doc.zoom, dh = doc.h * doc.zoom;
+    const ix = Math.max(0, Math.min(w, doc.px + dw) - Math.max(0, doc.px));
+    const iy = Math.max(0, Math.min(h, doc.py + dh) - Math.max(0, doc.py));
+    return (ix * iy) / Math.max(1, dw * dh);
+}
+// ao abrir/mostrar o Photo: canvas centralizado com o conteúdo à mostra
+function ieVigiarVista() {
+    const v = ieEl('ie-vista');
+    if (!v || v._vigia) { if (!v) setTimeout(ieVigiarVista, 1000); return; }
+    let antes = v.clientWidth >= 80 && v.clientHeight >= 80;
+    v._vigia = new ResizeObserver(() => {
+        const vis = v.clientWidth >= 80 && v.clientHeight >= 80;
+        const apareceu = vis && !antes; antes = vis;
+        const doc = IE.doc;
+        if (!vis || !doc) return;
+        if (doc._reajustar || (apareceu && ieVistaFracaoVisivel(doc) < 0.6)) ieAjustarVista(doc);
+    });
+    v._vigia.observe(v);
+}
+setTimeout(ieVigiarVista, 500);
 function ieZoomEm(z, sx, sy, doc = IE.doc) {   // sx, sy = ponto da tela que fica parado
     if (!doc) return;
     z = ieClamp(z, 0.01, 32);
