@@ -6591,6 +6591,7 @@ def main():
         height=_h,
         min_size=(1000, 600),
         maximized=True,   # abre ocupando a tela; F11 alterna tela cheia
+        background_color="#080808",   # mesma cor do app: sem isso a janela nascia BRANCA até a página pintar
     )
     if _x is not None and _y is not None:
         _create_kwargs["x"] = _x
