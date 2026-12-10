@@ -428,7 +428,9 @@ const VE_MG_PLANO = new Map();
 function veMogrtPlanoDe(m, seq) {
     const sig = JSON.stringify(seq.clips) + '|' + seq.w + 'x' + seq.h;
     const o = VE_MG_PLANO.get(m.id);
-    if (o && o.sig === sig) return o.seq;
+    // a lista de mídias muda (abrir/salvar renumera): a forma guardada passava a apontar para outra mídia e a tarja
+    // do lower sumia (CULTSP 08, 2026-12-09) — só vale o plano cujas formas ainda apontam para uma mídia 'forma'
+    if (o && o.sig === sig && o.seq.clips.every(c => !c.fm || (VE.media[c.m || 0] || {}).kind === 'forma')) return o.seq;
     const out = { ...seq, clips: veMogrtPlano(seq.clips || [], seq.w || VE.seqW, seq.h || VE.seqH) };
     VE_MG_PLANO.set(m.id, { sig, seq: out });
     return out;
