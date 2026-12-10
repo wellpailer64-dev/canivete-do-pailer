@@ -110,7 +110,23 @@ def largura(txt, tam, peso=700):
     return len(txt) * tam * 0.5
 
 
-if not d.get("fps") or min(abs(float(d["fps"]) - x) for x in (24, 25, 30, 50, 60)) > 0.001:
+def _fps_cameras():
+    """Taxas reais dos vídeos de câmera do projeto (até 6 arquivos). Sequência na mesma taxa da câmera
+    (ex.: 23,976 do CULTSP 09) não reprova: o Pailer acerta a taxa pela câmera (10/12/2026)."""
+    out = set()
+    for m in [m for m in d["media"] if m and m.get("kind") == "video" and m.get("path") and os.path.exists(m["path"])][:6]:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", m["path"]],
+                           capture_output=True, text=True).stdout.strip()
+        try:
+            n, q = r.split("/"); out.add(round(float(n) / float(q), 3))
+        except (ValueError, ZeroDivisionError):
+            pass
+    return out
+
+
+if d.get("fps") and min(abs(float(d["fps"]) - x) for x in (24, 25, 30, 50, 60)) > 0.001 and round(float(d["fps"]), 3) in _fps_cameras():
+    relato("ok", "taxa", f"{float(d['fps']):.3f} = taxa da câmera")
+elif not d.get("fps") or min(abs(float(d["fps"]) - x) for x in (24, 25, 30, 50, 60)) > 0.001:
     relato("OUVIR" if d.get("fps") and abs(float(d["fps"]) - 29.97) < 0.01 else "REPROVADO", "taxa", f"{d.get('fps')}: só câmera constante fica fora da inteira")
 for q in seqs:
     print("##", q["name"])
