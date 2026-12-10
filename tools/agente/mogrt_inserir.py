@@ -9,8 +9,9 @@ import argparse, json, subprocess, sys
 
 KV = r"D:/Kanivete/Plugins/kanicode/plugins/kanivete/kanivete.py"
 
-JS = r"""(async()=>{const L=%s;const out=[];const TOP=Math.max(...VE.clips.filter(x=>!x.x||x.x!=='a').map(x=>x.tr||0))+1;
-for(const it of L){VE.playhead=it.st;const antes=new Set(VE.clips);const m=await veMogrtAbrir(it.path,{inserir:true,pasta:null});
+JS = r"""(async()=>{const L=%s;const out=[];let TOP=null,SQ=null;
+for(const it of L){if(it.seq&&it.seq!==VE.activeSequence){const q=VE.sequences.find(x=>x.id===it.seq);if(q){veSeqSalvarAtiva();veSeqAplicar(q);}}/* várias timelines no mesmo projeto */
+ if(TOP===null||SQ!==VE.activeSequence){SQ=VE.activeSequence;TOP=Math.max(...VE.clips.filter(x=>!x.x||x.x!=='a').map(x=>x.tr||0))+1;}VE.playhead=it.st;const antes=new Set(VE.clips);const m=await veMogrtAbrir(it.path,{inserir:true,pasta:null});
  if(!m){out.push('falhou '+it.path);continue;}
  const c=VE.clips.find(x=>!antes.has(x)&&x.x!=='a');/* antes pegava o último clipe (um boom) quando não achava, OP 30/11 */
  if(!c){out.push('sem clipe novo '+it.path);continue;}

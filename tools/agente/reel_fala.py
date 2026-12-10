@@ -864,8 +864,8 @@ def versao(v):
     if ID:
         identidade(clips, fim_fala, quando, v)
     else:
-        clips.append({"tr": TR_LOGO, "st": 0, "s": 0, "e": fim_fala, "m": M_BR, "p": {**PADRAO, "sc": 12.5, "x": 930, "y": 175},
-                      "k": {"sc": [{"t": 0, "v": 0, "i": "ease"}, {"t": 0.35, "v": 14.2, "i": "ease"}, {"t": 0.5, "v": 12.5}]}})
+        clips.append({"tr": TR_LOGO, "st": 0, "s": 0, "e": fim_fala, "m": M_BR, "p": {**PADRAO, "sc": CFG.get("brasao_sc", 12.5), "x": CFG.get("brasao_x", 930), "y": 175},   # brasao_x 150 = esquerda, quando o rosto fica à direita (Pailer 10/12)
+                      "k": {"sc": [{"t": 0, "v": 0, "i": "ease"}, {"t": 0.35, "v": round(CFG.get("brasao_sc", 12.5) * 1.14, 1), "i": "ease"}, {"t": 0.5, "v": CFG.get("brasao_sc", 12.5)}]}})
     sf = CFG.get("logo_fim_sc", 44)
     if not ID.get("assinatura"):
         clips.append({"tr": TR_LOGO, "st": fim_fala, "s": 0, "e": D_FIM, "m": M_LF, "p": {**PADRAO, "sc": sf, "x": 540, "y": CFG.get("logo_fim_y", 900)},
@@ -1002,10 +1002,11 @@ def versao(v):
     # "gc_mogrt": {"path", "em": [fonte, frase], "dur", "atraso"}
     global JAN_GM
     JAN_GM, gm = None, CFG.get("gc_mogrt")
-    if gm and quando(*gm["em"]) is not None:
-        t_gm = round(quando(*gm["em"]) + gm.get("atraso", 0), 3)
+    gm_em = v.get("gc_em", gm["em"]) if gm else None    # por versão (várias timelines no mesmo projeto)
+    if gm and quando(*gm_em) is not None:
+        t_gm = round(quando(*gm_em) + gm.get("atraso", 0), 3)
         JAN_GM = (t_gm, t_gm + gm.get("dur", 4.5), "gc")
-        MOGRTS.append({"path": gm["path"], "st": t_gm, "dur": gm.get("dur", 4.5), "campos": gm.get("campos", {}), "caixa": gm.get("caixa")})
+        MOGRTS.append({"path": gm["path"], "st": t_gm, "dur": gm.get("dur", 4.5), "campos": gm.get("campos", {}), "caixa": gm.get("caixa"), "seq": v["id"]})
         clips.append({"tr": 2, "x": "a", "st": max(0.0, round(t_gm - 0.1, 3)), "s": 0, "e": SONS["whoosh"][1], "m": SONS["whoosh"][0], "g": GANHO["whoosh"]})
     tarjas = [(txt, quando(k, fr), bool(pop)) for txt, k, fr, pop in CFG.get("tarjas", [])]
     # destaque nunca encavala com GC (Reel 16, 28/11): o que cairia sobre um GC entra logo depois dele
@@ -1064,7 +1065,7 @@ def versao(v):
     if CFG.get("destaque_mogrt"):    # tarjas viram o MOGRT de destaque, no lugar do texto + sombra
         for a_, b_ in janelas:
             tx_ = next(c for c in clips if c["tr"] == TR_TEXTO and abs(c["st"] - a_) < 1e-3)
-            MOGRTS.append({"path": CFG["destaque_mogrt"], "st": round(a_, 3), "dur": round(b_ - a_, 3), "campos": {"Texto": tx_["nome"]}, "caixa": CFG.get("destaque_caixa")})
+            MOGRTS.append({"path": CFG["destaque_mogrt"], "st": round(a_, 3), "dur": round(b_ - a_, 3), "campos": {"Texto": tx_["nome"]}, "caixa": CFG.get("destaque_caixa"), "seq": v["id"]})
             if not any(c.get("x") == "a" and c["tr"] == 2 and abs(c["st"] - a_) < 0.05 for c in clips):
                 clips.append({"tr": 2, "x": "a", "st": round(a_, 3), "s": 0, "e": SONS["pop"][1], "m": SONS["pop"][0], "g": GANHO["pop"]})
         clips[:] = [c for c in clips if not (c["tr"] in (TR_TEXTO, TR_SOMBRA) and c.get("x") != "a" and any(abs(c["st"] - a_) < 1e-3 for a_, _ in janelas))]
