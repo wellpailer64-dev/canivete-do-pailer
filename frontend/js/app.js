@@ -2478,8 +2478,22 @@ function runCompressorVideo() {
     const gpu = document.querySelector('input[name="video-gpu"]:checked').value;
     const mode = document.querySelector('input[name="video-mode"]:checked').value;
     const qualidade = document.querySelector('input[name="video-qualidade"]:checked').value;
+    const sub = !!(_el('video-subpastas') || {}).checked;
+    if (mode === 'dest' && !window._compressorDestino) { escolherDestinoCompressor(); return; }
     uiIniciar('compressor-video', 'Analisando vídeo(s)...');
-    window.pywebview.api.compressor_video(path, mode, gpu, qualidade);
+    window.pywebview.api.compressor_video(path, mode, gpu, qualidade, mode === 'dest' ? window._compressorDestino : '', sub);
+}
+
+async function escolherDestinoCompressor() {
+    const r = await window.pywebview.api.select_folder('compressor-video-destino');
+    const lbl = _el('compressor-video-destino');
+    if (r && r.success) {
+        window._compressorDestino = r.path;
+        if (lbl) { lbl.textContent = r.path.split(/[\\/]/).filter(Boolean).pop() || r.path; lbl.title = r.path; }
+    } else if (!window._compressorDestino) {
+        const c = document.querySelector('input[name="video-mode"][value="copy"]');
+        if (c) c.checked = true;
+    }
 }
 
 

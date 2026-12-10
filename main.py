@@ -1978,25 +1978,48 @@ def compressor_imagem_file(file_path, force_fullhd=False):
 # ========================================
 # Tools: compressor video
 # ========================================
-def compressor_video(caminho, mode="copy", gpu="cpu", qualidade="equilibrada"):
-    from Functions.compressor_video import comprimir_lista, listar_videos
+def compressor_video(caminho, mode="copy", gpu="cpu", qualidade="equilibrada", destino="", subpastas=False):
+    from Functions.compressor_video import comprimir_lista, listar_videos, EXTENSOES_VIDEO
 
     crf = {"alta": 23, "equilibrada": 26, "maxima": 30}.get(str(qualidade), 26)
     sobrescrever = str(mode).lower() == "overwrite"
+    destino = str(destino or "").strip()
+    outra_pasta = str(mode).lower() == "dest" and bool(destino)
 
     def trabalho(log, progresso):
         if _is_file(caminho):
             arquivos, base = [caminho], os.path.dirname(caminho)
+        elif subpastas:
+            base, arquivos = caminho, []
+            dest_abs = os.path.normcase(os.path.abspath(destino)) if outra_pasta else ""
+            for raiz, dirs, nomes in os.walk(caminho):
+                # não entra na própria saída (/comprimidos ou destino dentro da origem)
+                dirs[:] = sorted(d for d in dirs if d.lower() != "comprimidos" and
+                                 os.path.normcase(os.path.abspath(os.path.join(raiz, d))) != dest_abs)
+                arquivos += [os.path.join(raiz, n) for n in sorted(nomes)
+                             if os.path.splitext(n)[1].lower() in EXTENSOES_VIDEO]
         else:
             arquivos, base = listar_videos(caminho), caminho
         if not arquivos:
             raise RuntimeError("Nenhum vídeo encontrado.")
-        pasta_saida = base if sobrescrever else os.path.join(base, "comprimidos")
+        # agrupa por subpasta relativa para manter a estrutura
+        grupos = {}
+        for a in arquivos:
+            rel = os.path.relpath(os.path.dirname(a), base)
+            rel = "" if rel == "." else rel
+            if sobrescrever:
+                saida = os.path.dirname(a)
+            elif outra_pasta:
+                saida = os.path.join(destino, rel)
+            else:
+                saida = os.path.join(base, rel, "comprimidos")
+            grupos.setdefault(saida, []).append(a)
+        pasta_raiz = base if sobrescrever else (destino if outra_pasta else os.path.join(base, "comprimidos"))
         total = len(arquivos)
-        atual = {"i": 0}
+        atual = {"i": 0, "off": 0}
 
         def por_arquivo(i, _total, nome):
-            atual["i"] = i - 1
+            atual["i"] = atual["off"] + i - 1
 
         def prog(pct, status):
             if pct is None or pct < 0:
@@ -2004,13 +2027,20 @@ def compressor_video(caminho, mode="copy", gpu="cpu", qualidade="equilibrada"):
             else:
                 progresso((atual["i"] + pct / 100) / total * 100, f"{atual['i'] + 1}/{total} • {status}")
 
-        r = comprimir_lista(arquivos, pasta_saida, qualidade_crf=crf,
-                            usar_gpu=str(gpu).lower() != "cpu", manter_original=not sobrescrever,
-                            callback_log=log, callback_progresso=prog, callback_arquivo=por_arquivo)
-        mantidos = f" • {r['mantidos']} já otimizado(s)" if r.get("mantidos") else ""
-        erros = f" • {r['erros']} erro(s)" if r["erros"] else ""
-        return {"resumo": f"{r['ok']} de {r['total']} comprimido(s){mantidos}{erros} • -{r['reducao_pct']:.0f}%",
-                "abrir": pasta_saida if r["ok"] else None}
+        soma = {"total": 0, "ok": 0, "erros": 0, "mantidos": 0, "o": 0.0, "f": 0.0}
+        for saida, lista in grupos.items():
+            r = comprimir_lista(lista, saida, qualidade_crf=crf,
+                                usar_gpu=str(gpu).lower() != "cpu", manter_original=not sobrescrever,
+                                callback_log=log, callback_progresso=prog, callback_arquivo=por_arquivo)
+            atual["off"] += len(lista)
+            for k in ("total", "ok", "erros", "mantidos"):
+                soma[k] += r.get(k, 0)
+            soma["o"] += r.get("total_orig_mb", 0); soma["f"] += r.get("total_final_mb", 0)
+        red = (1 - soma["f"] / soma["o"]) * 100 if soma["o"] > 0 else 0
+        mantidos = f" • {soma['mantidos']} já otimizado(s)" if soma["mantidos"] else ""
+        erros = f" • {soma['erros']} erro(s)" if soma["erros"] else ""
+        return {"resumo": f"{soma['ok']} de {soma['total']} comprimido(s){mantidos}{erros} • -{red:.0f}%",
+                "abrir": pasta_raiz if soma["ok"] else None}
 
     return _tarefa("updateCompressorVideoProgress", trabalho)
 
@@ -5827,8 +5857,8 @@ class ApiBridge:
     def compressor_imagem_file(self, file_path, force_fullhd=False):
         return compressor_imagem_file(file_path, force_fullhd)
 
-    def compressor_video(self, folder_path, mode="copy", gpu="cpu", qualidade="equilibrada"):
-        return compressor_video(folder_path, mode, gpu, qualidade)
+    def compressor_video(self, folder_path, mode="copy", gpu="cpu", qualidade="equilibrada", destino="", subpastas=False):
+        return compressor_video(folder_path, mode, gpu, qualidade, destino, subpastas)
 
     def compressor_video_file(self, file_path, mode="copy", gpu="cpu", qualidade="equilibrada"):
         return compressor_video_file(file_path, mode, gpu, qualidade)

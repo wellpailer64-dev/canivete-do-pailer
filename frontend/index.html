@@ -1416,7 +1416,14 @@
                             <span class="opt-label">Original</span>
                             <div class="pills">
                                 <label class="pill"><input type="radio" name="video-mode" value="copy" checked><span>Manter <small>salva em /comprimidos</small></span></label>
+                                <label class="pill"><input type="radio" name="video-mode" value="dest" onchange="escolherDestinoCompressor()"><span>Outra pasta <small id="compressor-video-destino">escolher…</small></span></label>
                                 <label class="pill"><input type="radio" name="video-mode" value="overwrite"><span>Substituir</span></label>
+                            </div>
+                        </div>
+                        <div class="opt-row">
+                            <span class="opt-label">Subpastas</span>
+                            <div class="pills">
+                                <label class="pill"><input type="checkbox" id="video-subpastas"><span>Incluir <small>mantém a estrutura de pastas</small></span></label>
                             </div>
                         </div>
                     </div>
