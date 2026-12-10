@@ -1926,6 +1926,10 @@
                                 <option value="lenta">Lenta / instável — 2 arquivos, mais tolerante a quedas</option>
                             </select>
                         </div>
+                        <div class="opt-row">
+                            <span class="opt-label">Compressão</span>
+                            <label title="Cada vídeo que termina de baixar é comprimido em H.265 (qualidade alta, GPU) e substitui o original. No fim mostra quanto espaço foi economizado."><input type="checkbox" id="gdrive-comprimir"> Comprimir vídeos ao baixar (substitui o original)</label>
+                        </div>
                     </div>
                     <div id="gdrive-action-buttons" class="run-row">
                         <button class="btn-run" id="btn-gdrive-baixar" onclick="runGdriveDump()" disabled><svg class="i"><use href="#i-download"/></svg>Baixar</button>

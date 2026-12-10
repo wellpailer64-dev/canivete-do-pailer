@@ -2963,7 +2963,7 @@ def gdrive_analyze(url):
     return {"success": True}
 
 
-def gdrive_dump(url, destino, perfil="rapida"):
+def gdrive_dump(url, destino, perfil="rapida", comprimir=False):
     from Functions.gdrive_dumper import parse_link, dump_pasta, garantir_conexao
     import threading
     import traceback
@@ -3017,6 +3017,12 @@ def gdrive_dump(url, destino, perfil="rapida"):
                 return
 
             emit(log_msg="Iniciando download...", percent=0)
+            comp = None
+            if comprimir:
+                from Functions.dumper_compressao import CompressorDumper
+                comp = CompressorDumper(destino, log=lambda m: emit(log_msg=m), stop_event=stop_ev)
+                comp.iniciar()
+                emit(log_msg="🗜️ Comprimir ao baixar ligado: cada vídeo é comprimido assim que termina de baixar.")
             callbacks = dict(callback_log=lambda m: emit(log_msg=m),
                              callback_progresso=lambda p, s: emit(percent=p, stats=s),
                              callback_arquivo=lambda n, p: emit(currentFile=n),
@@ -3041,8 +3047,16 @@ def gdrive_dump(url, destino, perfil="rapida"):
                 remote_args = [item_id] if tipo == "file" else ["--drive-root-folder-id", item_id, "gdrive:"]
                 success = dump_pasta(remote_args, destino, perfil=perfil, tipo=tipo, **callbacks)
 
+            relatorio = ""
+            if comp:
+                if success:
+                    emit(log_msg="🗜️ Download concluído — terminando as compressões…", percent=100)
+                comp.terminar()
+                relatorio = comp.relatorio()
+                if relatorio:
+                    emit(log_msg=relatorio)
             if success:
-                emit(log_msg="✅ Download concluído!", percent=100, complete=True, success=True)
+                emit(log_msg=("✅ Download concluído! " + relatorio).strip(), percent=100, complete=True, success=True)
                 if os.path.exists(destino):
                     os.startfile(destino)
             elif stop_ev.is_set():
@@ -5970,8 +5984,8 @@ class ApiBridge:
     def gdrive_analyze(self, url):
         return gdrive_analyze(url)
 
-    def gdrive_dump(self, url, destino, perfil="rapida"):
-        return gdrive_dump(url, destino, perfil)
+    def gdrive_dump(self, url, destino, perfil="rapida", comprimir=False):
+        return gdrive_dump(url, destino, perfil, comprimir)
 
     # auto-update
     def check_update(self):

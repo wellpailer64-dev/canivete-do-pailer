@@ -3304,7 +3304,8 @@ function runGdriveDump() {
 
     // Chama API e trata retorno
     const perfil = (document.getElementById('gdrive-perfil') || {}).value || 'rapida';
-    window.pywebview.api.gdrive_dump(url, destino, perfil).then(result => {
+    const comprimir = !!(document.getElementById('gdrive-comprimir') || {}).checked;
+    window.pywebview.api.gdrive_dump(url, destino, perfil, comprimir).then(result => {
         console.log('[GDrive] gdrive_dump returned:', result);
         if (!result || !result.success) {
             document.getElementById('gdrive-msg').textContent = 'Erro ao iniciar: ' + (result?.error || 'desconhecido');
