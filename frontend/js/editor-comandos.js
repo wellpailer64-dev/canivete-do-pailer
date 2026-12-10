@@ -341,10 +341,11 @@ function veAtalhosAbrir() {
             <div class="ve-at-topo"><div class="ve-fx-search"><svg class="i"><use href="#i-search"/></svg><input id="ve-at-busca" placeholder="Buscar comando ou tecla" autocomplete="off"></div></div>
             <div class="ve-at-lista" id="ve-at-lista"></div>
             <div class="ve-at-aviso" id="ve-at-aviso"></div>
-            <div class="ve-modal-foot"><button class="ve-btn ve-btn-ghost" data-at="padrao">Restaurar padrões</button><span class="ve-top-spacer"></span><button class="ve-btn ve-btn-primary" data-at="fechar">Fechar</button></div>
+            <div class="ve-modal-foot"><button class="ve-btn ve-btn-ghost" data-at="padrao">Restaurar padrões</button><button class="ve-btn ve-btn-ghost" data-at="kys" title="Ler um arquivo de atalhos do Premiere (.kys)">Importar do Premiere…</button><input type="file" id="ve-at-kys" accept=".kys" hidden><span class="ve-top-spacer"></span><button class="ve-btn ve-btn-primary" data-at="fechar">Fechar</button></div>
         </div>`;
         $ve('ve').appendChild(md);
         md.addEventListener('click', veAtalhosClique);
+        md.querySelector('#ve-at-kys').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) f.text().then(veAtalhosImportarKys); });
         md.querySelector('#ve-at-busca').addEventListener('input', e => { VEAT.busca = e.target.value; veAtalhosRender(); });
         // gravando uma tecla: a próxima combinação vira o atalho (Esc cancela); fora disso, Esc fecha
         md.addEventListener('keydown', e => {
@@ -416,10 +417,96 @@ function veAtalhosClique(e) {
     if (!b) { if (e.target === e.currentTarget) veAtalhosFechar(); return; }
     const a = b.dataset.at, row = b.closest('[data-id]'), id = row && row.dataset.id;
     if (a === 'fechar') { veAtalhosFechar(); return; }
+    if (a === 'kys') { $ve('ve-at-kys').click(); return; }
     if (a === 'padrao') { PREFS.atalhos = {}; VEAT.aviso = 'Todos os atalhos voltaram ao padrão.'; prefsSave(); veAtalhosRender(); return; }
     if (a === 'add') { VEAT.gravando = id; VEAT.aviso = ''; veAtalhosRender(); $ve('ve-atalhos').querySelector('.ve-at-box').focus(); return; }
     if (a === 'tirar') { veAtalhoSalvar(id, veCmdTeclas(VE_CMD[id]).filter(t => t !== b.dataset.t)); VEAT.aviso = ''; prefsSave(); veAtalhosRender(); return; }
     if (a === 'volta') { delete PREFS.atalhos[id]; VEAT.aviso = ''; prefsSave(); veAtalhosRender(); }
+}
+
+// ─────────────── importar atalhos do Premiere (.kys) ───────────────
+// comando do Premiere → id do comando do Kanivete
+const VE_KYS_MAPA = {
+    'cmd.file.new.project': 'novo-projeto', 'cmd.file.new.sequence': 'nova-timeline', 'cmd.file.new.adjustmentlayer': 'novo-ajuste',
+    'cmd.file.openproject': 'abrir', 'cmd.file.close': 'fechar', 'cmd.file.save': 'salvar', 'cmd.file.saveas': 'salvar-como',
+    'cmd.file.import': 'importar', 'cmd.file.export.movie': 'exportar', 'cmd.file.exit': 'sair',
+    'cmd.edit.undo': 'desfazer', 'cmd.edit.redo': 'refazer', 'cmd.edit.cut': 'recortar', 'cmd.edit.copy': 'copiar', 'cmd.edit.paste': 'colar',
+    'cmd.edit.clear': 'apagar', 'cmd.edit.rippledelete': 'apagar-ripple', 'cmd.timeline.ripple.delete': 'apagar-ripple',
+    'cmd.edit.deselectall': 'desselecionar', 'cmd.edit.keyboardshortcuts': 'atalhos', 'cmd.clip.audiooptions.gain': 'ganho',
+    'cmd.sequence.razorateditline': 'cortar-tudo', 'cmd.sequence.razorateditline.all': 'cortar-todas',
+    'cmd.sequence.rippletrimpreviousedittoplayhead': 'aparar-inicio', 'cmd.sequence.rippletrimnextedittoplayhead': 'aparar-fim',
+    'cmd.timeline.nudge.up': 'trilha-acima', 'cmd.timeline.nudge.down': 'trilha-abaixo',
+    'cmd.timeline.nudge.left.one': 'empurrar-esq', 'cmd.timeline.nudge.right.one': 'empurrar-dir',
+    'cmd.timeline.nudge.left.several': 'empurrar-esq5', 'cmd.timeline.nudge.right.several': 'empurrar-dir5',
+    'cmd.timeline.interpolation.easein': 'easy-ease-in', 'cmd.timeline.interpolation.easeout': 'easy-ease-out',
+    'cmd.edit.pasteattributes': 'colar-efeitos', 'cmd.clip.enable': 'ativar', 'cmd.clip.nestify': 'criar-comp',
+    'cmd.sequence.linkedselection': 'vinculo', 'cmd.sequence.extract': 'extrair',
+    'cmd.sequence.applydefaultvideotransition': 'trans-video', 'cmd.sequence.applydefaultaudiotransition': 'trans-audio',
+    'cmd.sequence.snap': 'ima', 'cmd.sequence.preview': 'render-inout',
+    'cmd.common.setin': 'marcar-in', 'cmd.common.setout': 'marcar-out', 'cmd.set.marker': 'marcador-add',
+    'cmd.marker.gotomarker.next': 'marcador-prox', 'cmd.marker.gotomarker.previous': 'marcador-ant', 'cmd.marker.clearmarker.current': 'marcador-apagar',
+    'cmd.goto.in': 'ir-in', 'cmd.goto.out': 'ir-out', 'cmd.common.clearin': 'limpar-in', 'cmd.common.clearout': 'limpar-out', 'cmd.common.clearinout': 'limpar-inout',
+    'cmd.transport.toggleplay': 'play', 'cmd.toggle.fullscreen.monitor': 'tela-cheia',
+    'cmd.zoom.in': 'zoom-mais', 'cmd.zoom.out': 'zoom-menos', 'cmd.timeline.zoom.to.sequence': 'zoom-ajustar',
+    'cmd.program.monitor.zoom.fit': 'monitor-fit', 'cmd.program.monitor.zoom.100': 'monitor-100',
+    'cmd.monitor.rulers': 'reguas', 'cmd.monitor.guides': 'guias-mostrar', 'cmd.monitor.lockguides': 'guias-travar', 'cmd.monitor.snapping': 'guias-encaixe',
+    'cmd.transport.shuttle.stop': 'parar', 'cmd.transport.shuttle.right': 'acelerar', 'cmd.transport.shuttle.left': 'voltar-5s',
+    'cmd.transport.step.back': 'quadro-ant', 'cmd.transport.step.forward': 'quadro-prox',
+    'cmd.transport.step.back.five': 'seg-ant', 'cmd.transport.step.forward.five': 'seg-prox',
+    'cmd.tlnav.prev.edit': 'corte-ant', 'cmd.tlnav.next.edit': 'corte-prox',
+    'cmd.tlnav.prev.edit.any.track': 'corte-ant-shift', 'cmd.tlnav.next.edit.any.track': 'corte-prox-shift',
+    'cmd.transport.sequence.start': 'inicio', 'cmd.transport.sequence.end': 'fim',
+    'cmd.tools.01pointer': 'ferr-selecao', 'cmd.tools.06razor': 'ferr-lamina', 'cmd.tools.09pen': 'ferr-caneta', 'cmd.tools.10hand': 'ferr-mao',
+    'cmd.tools.11zoom': 'ferr-zoom', 'cmd.tools.05ratestretch': 'ferr-velocidade', 'cmd.tools.02trackselectforward': 'ferr-frente',
+    'cmd.tools.02_5trackselectbackward': 'ferr-tras', 'cmd.tools.13rectshape': 'ferr-forma', 'cmd.tools.12text': 'ferr-texto',
+};
+const VE_KYS_TECLAS = { 1: 'Space', 2: 'Backspace', 3: 'Tab', 4: 'Enter', 5: 'Esc', 35: 'Delete', 36: 'Home', 37: 'End', 38: 'PageUp', 39: 'PageDown',
+    42: 'Left', 43: 'Right', 44: 'Up', 45: 'Down' };
+const VE_KYS_CONTEXTOS = ['global', 'timeline', 'program.monitor'];
+
+// item do .kys → "Ctrl+Shift+K" (null se a tecla não existe no Kanivete)
+function veKysCombo(vk, ctrl, alt, shift) {
+    let k;
+    if (vk >= 0x80000000) {
+        k = String.fromCharCode(vk - 0x80000000).toUpperCase();
+        if (!/^[A-Z0-9]$/.test(k)) {                          // símbolo: o caractere já inclui o Shift
+            if (shift) { k = { '=': '+', '/': '?', ';': ':' }[k]; if (!k) return null; }
+            shift = false;
+        }
+    } else if (vk >= 7 && vk <= 18) k = 'F' + (vk - 6);
+    else k = VE_KYS_TECLAS[vk];
+    if (!k) return null;
+    return [ctrl && 'Ctrl', alt && 'Alt', shift && 'Shift', k].filter(Boolean).join('+');
+}
+
+// lê o texto do .kys e troca as teclas dos comandos que o Kanivete tem; o resto fica como está
+function veAtalhosImportarKys(texto) {
+    const doc = new DOMParser().parseFromString(texto, 'application/xml');
+    const shortcuts = doc.querySelector('shortcuts');
+    if (!shortcuts || doc.querySelector('parsererror')) { VEAT.aviso = 'Arquivo inválido: não é um .kys do Premiere.'; veAtalhosRender(); return; }
+    const novos = {};
+    for (const ctx of shortcuts.querySelectorAll('*')) {
+        const nome = ctx.tagName.startsWith('context.') && ctx.tagName.slice(8);
+        if (!nome || !VE_KYS_CONTEXTOS.includes(nome)) continue;
+        for (const it of ctx.children) {
+            const v = n => (it.getElementsByTagName(n)[0] || {}).textContent;
+            const id = VE_KYS_MAPA[v('commandname')], vk = v('virtualkey');
+            if (!id || !VE_CMD[id] || vk == null) continue;
+            const combo = veKysCombo(+vk, v('modifier.ctrl') === 'true', v('modifier.alt') === 'true', v('modifier.shift') === 'true');
+            if (!combo) continue;
+            (novos[id] = novos[id] || []).includes(combo) || novos[id].push(combo);
+        }
+    }
+    const ids = Object.keys(novos);
+    if (!ids.length) { VEAT.aviso = 'Nenhum atalho do arquivo bate com os comandos do Kanivete.'; veAtalhosRender(); return; }
+    // tecla importada sai de qualquer outro comando que a usava
+    const usadas = new Set(ids.flatMap(id => novos[id]));
+    VE_CMDS.forEach(c => { if (!novos[c.id]) { const ts = veCmdTeclas(c), f = ts.filter(t => !usadas.has(t)); if (f.length !== ts.length) veAtalhoSalvar(c.id, f); } });
+    ids.forEach(id => veAtalhoSalvar(id, novos[id]));
+    VEAT.aviso = `${ids.length} comandos receberam os atalhos do Premiere. Os demais continuam como estavam.`;
+    prefsSave();
+    veAtalhosRender();
+    return ids.length;
 }
 
 document.addEventListener('DOMContentLoaded', veMenuBarInit);
