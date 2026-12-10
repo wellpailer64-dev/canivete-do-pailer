@@ -46,6 +46,40 @@ function vedDefault() {
     };
 }
 
+// Layouts prontos do menu Janela (como Edição/Essenciais/Cor/Áudio do Premiere). Painel que não está no preset
+// fica fechado (volta pela lista Painéis); a Timeline vem sempre embaixo com Ferramentas e Medidores.
+const vedG = (p, a) => ({ t: 'g', p, a: a || p[0] });
+const vedS = (d, z, c) => ({ t: 's', d, z, c });
+const vedBase = (topo, zTopo = 0.6) => vedS('col', [zTopo, 1 - zTopo], [topo,
+    vedS('row', [0.028, 0.94, 0.032], [vedG(['ferramentas']), vedG(['timeline']), vedG(['medidores', 'desempenho'])])]);
+const VED_PRESETS = [
+    { id: 'edicao', nome: 'Edição', fazer: vedDefault },
+    { id: 'essenciais', nome: 'Essenciais', fazer: () => vedBase(vedS('row', [0.2, 0.55, 0.25], [
+        vedG(['projeto', 'fx', 'trans']), vedG(['monitor']), vedG(['pp', 'props', 'texto'])])) },
+    { id: 'todos', nome: 'Todos os painéis', fazer: () => vedBase(vedS('row', [0.22, 0.5, 0.28], [
+        vedS('col', [0.5, 0.5], [vedG(['projeto', 'clips', 'pessoas', 'autoframe']), vedG(['kaniedit', 'fx', 'trans', 'sb'])]),
+        vedG(['monitor']),
+        vedS('col', [0.5, 0.5], [vedG(['pp', 'props', 'texto', 'lc']), vedG(['mixer', 'scopes', 'keys'])])])) },
+    { id: 'reels', nome: 'Reels (vertical)', fazer: () => vedBase(vedS('row', [0.3, 0.3, 0.4], [
+        vedG(['projeto', 'kaniedit', 'fx', 'trans', 'sb']), vedG(['monitor']), vedG(['pp', 'props', 'texto', 'lc', 'mixer'])]), 0.66) },
+    { id: 'horizontal', nome: 'Horizontal (16:9)', fazer: () => vedBase(vedS('row', [0.72, 0.28], [
+        vedG(['monitor']), vedS('col', [0.55, 0.45], [vedG(['pp', 'props', 'texto', 'projeto']), vedG(['kaniedit', 'fx', 'trans', 'sb'])])]), 0.62) },
+    { id: 'cor', nome: 'Cor', fazer: () => vedBase(vedS('row', [0.25, 0.47, 0.28], [
+        vedG(['scopes']), vedG(['monitor']), vedG(['lc', 'props', 'pp'])]), 0.64) },
+    { id: 'audio', nome: 'Áudio', fazer: () => vedBase(vedS('row', [0.4, 0.35, 0.25], [
+        vedG(['mixer', 'sb']), vedG(['monitor']), vedG(['pp', 'props', 'projeto'])])) },
+];
+
+function vedPresetApply(id) {
+    const p = VED_PRESETS.find(x => x.id === id);
+    if (!p) return;
+    VED.ativo = null;
+    VED.preset = p.id;
+    vedApply({ root: p.fazer(), floats: [], home: {}, known: VED.ids });
+    vedSave();
+    veToast(`Layout "${p.nome}"`);
+}
+
 function vedPanelEl(id) { return VED.el[id]; }
 function vedTitle(id) { return VED.el[id]?.dataset.title || id; }
 function vedApi() { return (window.pywebview && window.pywebview.api) || {}; }
@@ -281,6 +315,7 @@ function vedApply(d) {
 
 function vedReset() {
     VED.ativo = null;
+    VED.preset = 'edicao';
     vedApply(null);
     veToast('Layout padrão restaurado');
 }
@@ -316,6 +351,7 @@ function vedWsStore(nome) {
     const item = { nome: i >= 0 ? VED.ws[i].nome : nome, ...snap, salvo_em: new Date().toISOString() };
     if (i >= 0) VED.ws[i] = item; else VED.ws.push(item);
     VED.ativo = item.nome;
+    VED.preset = null;
     vedSave();
     veToast(i >= 0 ? `Workspace "${item.nome}" atualizado` : `Workspace "${item.nome}" salvo: o editor vai abrir assim`);
 }
@@ -324,6 +360,7 @@ function vedWsApply(nome) {
     const w = VED.ws.find(x => x.nome === nome);
     if (!w) return;
     VED.ativo = w.nome;
+    VED.preset = null;
     vedApply(w);
     veToast(`Workspace "${w.nome}"`);
 }
@@ -746,7 +783,9 @@ function veDockMenu(e) {
         const ws = VED.ws.map(w => `<div class="ve-menu-row"><button data-ws="${veEsc(w.nome)}"><b>${w.nome === VED.ativo ? '●' : ''}</b>${veEsc(w.nome)}` +
             `${w.nome === VED.ativo && mod ? ' <small>(modificado)</small>' : ''}${nSoltas(w) ? ' <small>⧉' + nSoltas(w) + '</small>' : ''}</button>` +
             `<button class="ve-menu-del" data-del="${veEsc(w.nome)}" title="Excluir workspace">×</button></div>`).join('');
-        m.innerHTML = '<div class="ve-menu-h">Workspaces</div>' +
+        const pre = VED_PRESETS.map(p => `<button data-pre="${p.id}"><b>${!VED.ativo && VED.preset === p.id ? '●' : ''}</b>${veEsc(p.nome)}</button>`).join('');
+        m.innerHTML = '<div class="ve-menu-h">Layouts prontos</div>' + pre + '<hr>' +
+            '<div class="ve-menu-h">Meus workspaces</div>' +
             (ws || '<div class="ve-menu-empty">Nenhum salvo ainda</div>') +
             (VED.ativo && mod ? `<button data-m="ws-update"><b>↥</b>Salvar alterações em "${veEsc(VED.ativo)}"</button>` +
                                 `<button data-m="ws-revert"><b>↺</b>Voltar ao "${veEsc(VED.ativo)}" salvo</button>` : '') +
@@ -795,6 +834,8 @@ function veDockMenu(e) {
         }
         const w = ev.target.closest('[data-ws]');
         if (w) { fechar(); vedWsApply(w.dataset.ws); return; }
+        const pr = ev.target.closest('[data-pre]');
+        if (pr) { fechar(); vedPresetApply(pr.dataset.pre); return; }
         const b = ev.target.closest('[data-m]');
         if (!b) return;
         const k = b.dataset.m;

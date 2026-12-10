@@ -749,7 +749,7 @@ const I18N_EN = {
     'Soltar bem na borda da janela encaixa o painel ocupando a lateral inteira': 'Dropping right at the window edge docks the panel along the whole side',
     'na aba,': 'on the tab,',
     'ao soltar, ou soltar fora dos painéis: o painel vira uma janela própria (dá para levar a outro monitor). Fechar a janela devolve o painel ao lugar de antes': 'when dropping, or dropping outside the panels: the panel becomes its own window (you can move it to another monitor). Closing the window returns the panel to where it was',
-    'Workspaces': 'Workspaces', 'Nenhum salvo ainda': 'None saved yet', 'Nome do workspace': 'Workspace name', 'ex.: Edição 2 monitores': 'e.g. 2-monitor editing',
+    'Workspaces': 'Workspaces', 'Layouts prontos': 'Preset layouts', 'Meus workspaces': 'My workspaces', 'Essenciais': 'Essentials', 'Todos os painéis': 'All panels', 'Reels (vertical)': 'Reels (vertical)', 'Horizontal (16:9)': 'Horizontal (16:9)', 'Nenhum salvo ainda': 'None saved yet', 'Nome do workspace': 'Workspace name', 'ex.: Edição 2 monitores': 'e.g. 2-monitor editing',
     'Salvar estilo de workspace…': 'Save workspace style…', 'Excluir workspace': 'Delete workspace', 'Excluir?': 'Delete?',
     'Restaurar layout padrão': 'Restore default layout', 'Layout padrão restaurado': 'Default layout restored',
     'Guarda a organização dos painéis e as janelas soltas (com o monitor e a posição de cada uma).': 'Stores the panel arrangement and floating windows (with each one’s monitor and position).',
