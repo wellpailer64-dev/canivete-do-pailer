@@ -92,8 +92,9 @@ function veScDesenhar() {
         g.fillText(veT('Abra um vídeo para ver os escopos'), W / 2, H / 2);
         return;
     }
-    const f = { onda: veScOnda, parade: veScParade, vetor: veScVetor, histo: veScHisto }[VESC.modo] || veScOnda;
+    const f = VE_SC_MODOS[VESC.modo] || veScOnda;
     f(g, img, W, H, dpr);
+    if (VESC.modo === 'onda' || VESC.modo === 'parade') veScAvisos(g, img, W, dpr);
 }
 
 // ── forma de onda / parade ──
@@ -160,12 +161,12 @@ const veScCbCr = (r, g, b) => {   // BT.709, entradas 0..1 → Cb/Cr em −0,5..
     return [(b - y) / 1.8556, (r - y) / 1.5748];
 };
 function veScVetor(g, img, W, H, dpr) {
-    const S = Math.min(W, H) - 16 * dpr, cx = W / 2, cy = H / 2, R = S / 2;
+    const S = Math.min(W, H) - 16 * dpr, cx = W / 2, cy = H / 2, R = S / 2, Z = VESC.zoom ? 2 : 1;
     // escala: raio = 0,5 de Cb/Cr (saturação máxima possível ~ 0,5)
     const N = Math.max(64, Math.round(S)), bins = new Uint32Array(N * N), d = img.data;
     for (let i = 0; i < d.length; i += 4) {
         const [cb, cr] = veScCbCr(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255);
-        const x = Math.round((cb / 0.5 * 0.5 + 0.5) * (N - 1)), y = Math.round((0.5 - cr / 0.5 * 0.5) * (N - 1));
+        const x = Math.round((cb * Z + 0.5) * (N - 1)), y = Math.round((0.5 - cr * Z) * (N - 1));
         if (x >= 0 && y >= 0 && x < N && y < N) bins[y * N + x]++;
     }
     // fundo: círculo e eixos
@@ -187,7 +188,8 @@ function veScVetor(g, img, W, H, dpr) {
     g.textBaseline = 'middle';
     [['R', [0.75, 0, 0]], ['Mg', [0.75, 0, 0.75]], ['B', [0, 0, 0.75]], ['Cy', [0, 0.75, 0.75]], ['G', [0, 0.75, 0]], ['Yl', [0.75, 0.75, 0]]]
         .forEach(([n, c]) => {
-            const [cb, cr] = veScCbCr(...c), x = cx + cb / 0.5 * R, y = cy - cr / 0.5 * R, q = 5 * dpr;
+            const [cb, cr] = veScCbCr(...c), x = cx + cb / 0.5 * R * Z, y = cy - cr / 0.5 * R * Z, q = 5 * dpr;
+            if (Math.hypot(x - cx, y - cy) > R) return;
             g.strokeStyle = 'rgba(255,255,255,0.35)';
             g.strokeRect(x - q, y - q, 2 * q, 2 * q);
             g.fillStyle = 'rgba(255,255,255,0.5)';
@@ -200,7 +202,7 @@ function veScVetor(g, img, W, H, dpr) {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         const n = bins[y * N + x];
         if (!n) continue;
-        const cb = (x / (N - 1) - 0.5) * 0.5 / 0.5, cr = (0.5 - y / (N - 1)) * 0.5 / 0.5;
+        const cb = (x / (N - 1) - 0.5) / Z, cr = (0.5 - y / (N - 1)) / Z;
         const Y = 0.6, r = Y + 1.5748 * cr, gg = Y - 0.1873 * cb - 0.4681 * cr, b = Y + 1.8556 * cb, j = (y * N + x) * 4;
         o[j] = Math.max(60, Math.min(255, r * 255)); o[j + 1] = Math.max(60, Math.min(255, gg * 255)); o[j + 2] = Math.max(60, Math.min(255, b * 255));
         o[j + 3] = Math.min(255, 40 + Math.log(1 + n) * k);
@@ -240,6 +242,85 @@ function veScHisto(g, img, W, H, dpr) {
     g.restore();
 }
 
+const VE_SC_MODOS = { onda: veScOnda, parade: veScParade, vetor: veScVetor, histo: veScHisto, cie: veScCie, quad: veScQuad };
+
+// Estouro e preto esmagado: % de pixels com algum canal em 255 / em 0 (como o aviso de clipping do DaVinci)
+function veScClip(img) {
+    const d = img.data, n = d.length / 4;
+    let hi = 0, lo = 0;
+    for (let i = 0; i < d.length; i += 4) {
+        if (d[i] >= 254 || d[i + 1] >= 254 || d[i + 2] >= 254) hi++;
+        if (d[i] <= 1 && d[i + 1] <= 1 && d[i + 2] <= 1) lo++;
+    }
+    return { hi: hi / n * 100, lo: lo / n * 100 };
+}
+function veScAvisos(g, img, W, dpr) {
+    const c = veScClip(img);
+    g.save();
+    g.font = `${9.5 * dpr}px Cascadia Mono, Consolas, monospace`;
+    g.textAlign = 'right'; g.textBaseline = 'top';
+    g.fillStyle = c.hi >= 0.5 ? 'rgba(248,113,113,0.95)' : 'rgba(255,255,255,0.35)';
+    g.fillText(`estouro ${c.hi.toFixed(1)}%`, W - 10 * dpr, 10 * dpr);
+    g.fillStyle = c.lo >= 0.5 ? 'rgba(96,165,250,0.95)' : 'rgba(255,255,255,0.35)';
+    g.fillText(`preto ${c.lo.toFixed(1)}%`, W - 10 * dpr, 22 * dpr);
+    g.restore();
+}
+
+// ── CIE 1931 xy: cada pixel (sRGB/Rec.709 → linear → XYZ) cai no diagrama; triângulo Rec.709 e D65 ──
+const VE_SC_LOCUS = [[0.1741, 0.005], [0.144, 0.0297], [0.1241, 0.0578], [0.0913, 0.1327], [0.0454, 0.295], [0.0082, 0.5384], [0.0139, 0.7502],
+    [0.0743, 0.8338], [0.1547, 0.8059], [0.2296, 0.7543], [0.3016, 0.6923], [0.3731, 0.6245], [0.4441, 0.5547], [0.5125, 0.4866], [0.5752, 0.4242],
+    [0.627, 0.3725], [0.6658, 0.334], [0.6915, 0.3083], [0.7079, 0.292], [0.7347, 0.2653]];
+function veScXy(r, g, b) {
+    const L = x => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    r = L(r); g = L(g); b = L(b);
+    const X = 0.4124 * r + 0.3576 * g + 0.1805 * b, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Zz = 0.0193 * r + 0.1192 * g + 0.9505 * b, s = X + Y + Zz;
+    return s < 1e-4 ? null : [X / s, Y / s];
+}
+function veScCie(g, img, W, H, dpr) {
+    const m = 14 * dpr, S = Math.min(W - 2 * m, H - 2 * m), x0 = (W - S) / 2, y0 = H - m;
+    const Q = (x, y) => [x0 + x / 0.8 * S, y0 - y / 0.8 * S];
+    g.save();
+    g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = dpr;
+    g.beginPath(); VE_SC_LOCUS.forEach(([x, y], i) => { const [a, b] = Q(x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.6)';
+    g.beginPath(); [[0.64, 0.33], [0.3, 0.6], [0.15, 0.06]].forEach(([x, y], i) => { const [a, b] = Q(x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.stroke();
+    const [wx, wy] = Q(0.3127, 0.329);
+    g.strokeRect(wx - 3 * dpr, wy - 3 * dpr, 6 * dpr, 6 * dpr);
+    g.fillStyle = 'rgba(255,255,255,0.45)'; g.font = `${9.5 * dpr}px Cascadia Mono, Consolas, monospace`;
+    g.fillText('Rec.709', Q(0.64, 0.33)[0] + 4 * dpr, Q(0.64, 0.33)[1]);
+    g.restore();
+    const d = img.data, N = Math.max(64, Math.round(S)), bins = new Uint32Array(N * N), cor = new Float32Array(N * N * 3);
+    for (let i = 0; i < d.length; i += 4) {
+        const q = veScXy(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255);
+        if (!q) continue;
+        const x = Math.round(q[0] / 0.8 * (N - 1)), y = Math.round((1 - q[1] / 0.8) * (N - 1));
+        if (x < 0 || y < 0 || x >= N || y >= N) continue;
+        const j = y * N + x; bins[j]++; cor[j * 3] += d[i]; cor[j * 3 + 1] += d[i + 1]; cor[j * 3 + 2] += d[i + 2];
+    }
+    const out = g.createImageData(N, N), o = out.data, k = 255 / Math.log(1 + img.width * img.height * 0.002);
+    for (let j = 0; j < N * N; j++) {
+        const n = bins[j]; if (!n) continue;
+        const r = cor[j * 3] / n, gg = cor[j * 3 + 1] / n, b = cor[j * 3 + 2] / n, mx = Math.max(r, gg, b, 1), f = 255 / mx;
+        o[j * 4] = r * f; o[j * 4 + 1] = gg * f; o[j * 4 + 2] = b * f; o[j * 4 + 3] = Math.min(255, 60 + Math.log(1 + n) * k);
+    }
+    const tmp = document.createElement('canvas'); tmp.width = tmp.height = N;
+    tmp.getContext('2d').putImageData(out, 0, 0);
+    g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(tmp, x0, y0 - S, S, S); g.restore();
+}
+
+// ── 2×2: parade, onda, vetorscópio, histograma, cada um no seu quadrante ──
+function veScQuad(g, img, W, H, dpr) {
+    const w = Math.floor(W / 2), h = Math.floor(H / 2);
+    [[veScParade, 0, 0], [veScOnda, w, 0], [veScVetor, 0, h], [veScHisto, w, h]].forEach(([f, x, y]) => {
+        g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y);
+        f(g, img, w, h, dpr);
+        g.restore();
+    });
+    g.save(); g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = dpr;
+    g.beginPath(); g.moveTo(w + 0.5, 0); g.lineTo(w + 0.5, H); g.moveTo(0, h + 0.5); g.lineTo(W, h + 0.5); g.stroke(); g.restore();
+    veScAvisos(g, img, W, dpr);
+}
+
 // Abre os Escopos sem esconder o Luz e Cor: vira aba no grupo de Efeitos/Transições (lado a lado com o Luz e Cor)
 function veScAbrir() {
     if (typeof vedLocate !== 'function') return;
@@ -257,8 +338,12 @@ function veScInit() {
     const cv = $ve('ve-sc-cv');
     if (!cv) return;
     const m = veLsGet('ve-sc-modo');
-    veScModo(['onda', 'parade', 'vetor', 'histo'].includes(m) ? m : 'onda');
-    $ve('ve-sc-modos').addEventListener('click', e => { const b = e.target.closest('[data-sc-modo]'); if (b) veScModo(b.dataset.scModo); });
+    veScModo(VE_SC_MODOS[m] ? m : 'onda');
+    VESC.zoom = veLsGet('ve-sc-zoom') === '1';
+    document.querySelectorAll('[data-sc-zoom]').forEach(b => b.classList.toggle('active', VESC.zoom));
+    $ve('ve-sc-modos').addEventListener('click', e => { const b = e.target.closest('[data-sc-modo]'); if (b) veScModo(b.dataset.scModo);
+        const z = e.target.closest('[data-sc-zoom]');
+        if (z) { VESC.zoom = !VESC.zoom; veLsSet('ve-sc-zoom', VESC.zoom ? '1' : '0'); z.classList.toggle('active', VESC.zoom); VESC.ultimo = -1; veScAgendar(); } });
     new ResizeObserver(() => { VESC.vt = 0; VESC.ultimo = -1; veScAgendar(); if (VE.ready) veDrawMonitorSoon(); }).observe(cv);
     // o painel pode aparecer depois (aba escolhida, janela solta): confere de vez em quando
     setInterval(() => {

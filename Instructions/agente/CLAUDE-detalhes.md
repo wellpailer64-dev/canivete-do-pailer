@@ -5,6 +5,9 @@
 - Agentes: `veApLista()`, `await veApAtivar(id)`, `await veApAtivarPorNome(nome)`; abrir arquivo já aberto reutiliza a aba. Guia: `guia-edicao.md`, seção 0.1.
 - `main.py:ve_projeto_suspender` cancela preparações; eventos de vídeo carregam caminho e geração para impedir respostas antigas de afetar a nova aba. Regressão: `py -3.13 testes/teste_abas_projeto.py`, app de teste vazio na porta 9333; dois vídeos e áudio reais, desfazer, falha de abertura e bloqueios.
 
+## Abrir projeto e limpar node órfão (2026-11-26)
+`kanivete.py projeto "<.vknv>"` e `kanivete.py limpar [ver]` (plugin kanicode, `plugins/kanivete/kanivete.py`). Regras e armadilhas em `ferramentas-repetitivas.md` ("Abrir projeto no Kanivete"). Sucesso = `VE.projectPath` igual; órfão = node playwright sem pai vivo; nunca tocar em node com pai vivo.
+
 ## Nome e extensões
 - Nome visível: **KANIVETE** (janela, splash, marca, textos, release). Identificadores internos continuam
   `CaniveteDoPailer` (exe, zip do release, `%APPDATA%\CaniveteDoPailer`, mutex, `CANIVETE_*`): o updater instalado nos
@@ -490,7 +493,7 @@ Infraestrutura braçal (achar no código, troca mecânica, rodar teste, diagnost
 `py -3.13 tools/worker/codigo.py contrato.json` (ferramentas fechadas); eu reviso só o diff. Mesmo guia.
 
 ## Ajuste barato de vídeo (2026-11-02)
-`tools/agente/trocar_midia.py` troca mídia por outra versão, medindo o tempo pelo áudio. `tools/agente/fechar_emenda.py` tira voz repetida usando um respiro existente. `tools/agente/abrir_teste.py` sobe o app de teste e abre o projeto. `conferir_edicao.py` agora reprova voz repetida, legenda encostada na borda e brasão sobre tarja. Ordem em `metodo-edicao-video.md`.
+`tools/agente/trocar_midia.py` troca mídia por outra versão, medindo o tempo pelo áudio. `tools/agente/fechar_emenda.py` tira voz repetida usando um respiro existente. `tools/agente/abrir_teste.py` valida o arquivo antes de subir/conectar ao app de teste e confirma caminho completo/clipes; `--reabrir` relê uma aba salva, sem descartar alterações. Erro interrompe a etapa: não exportar o projeto anterior. `conferir_edicao.py --render` reprova render ausente, vazio ou ilegível; o cache distingue versões do render. Regressão isolada: `testes/teste_abertura_agente.py`. Também reprova voz repetida, legenda encostada na borda e brasão sobre tarja. Ordem em `metodo-edicao-video.md`.
 
 ## KaniBoard (Kb, amarelo) — quadro branco infinito (2026-11-07)
 Notas, formas, texto, setas que grudam, caneta/marca-texto/borracha, imagens e GIFs, frames com apresentação; lobby com
@@ -595,3 +598,59 @@ Estudo do Teaser ExpoCatadores (2026-11-24, `Instructions/agente/estudo-teaser-e
 ## Entrada unica de reels (reel.py)
 Upload: `py -3.13 tools/agente/reel.py subir render.mp4 --pasta ID [--simular]`. Usa a conexão Google Drive do KaniCode e cria arquivo novo (repetir pode duplicar). Exige arquivo não vazio e ID de destino; confirma ID, nome, tamanho e pasta antes de devolver link. Não muda compartilhamento. Simulação valida localmente sem rede; testes isolados não comprovam upload real. WhatsApp ainda pendente.
 Comandos: tools/agente/reel.py resumo|abrir|montar|conferir arquivo. Resumo de disco com IDs e contagens; abrir delega ao app de teste 9333; montar reaproveita reel_fala.py; conferir usa conferir_edicao.py --sem-ouvir (opcional --ouvir). Logs completos em D:/Kanivete/Testes/reel, saida limitada a 15 linhas e codigo de erro preservado. Validado: sintaxe, resumo, propagacao de erro e cinco testes isolados do upload; montagem e abertura no app ainda nao verificadas nesta etapa.
+
+## Acelerar fala mantendo o tom (2026-11-26)
+- Clipe: `c.v` = velocidade (1,12 = 112%; dura menos) e `c.tom` (ausente/true = mantém o tom; `false` = fita, voz fica aguda). Painel Controles de efeito → Velocidade: número em %, caixa "Manter o tom do áudio" (marcada por padrão), ferramenta R na borda do clipe.
+- Exportação (`Functions/video_cutter._filtro_velocidade`): com tom → `rubberband=tempo=V:pitch=1:formant=preserved:transients=smooth` (0,5x a 4x, se o ffmpeg tiver o filtro) senão `atempo`. Prévia: grãos de 40 ms (`editor-audio.js`).
+- Reel de depoimento longo (pedido da Isadora, TMB): 1,10x a 1,15x passa sem ser notado. Fora do Kanivete: `ffmpeg -filter_complex "[0:v]setpts=PTS/1.12[v];[0:a]rubberband=tempo=1.12:pitch=1:formant=preserved[a]"`.
+
+## Piscada da janela inteira e vigia WebView (2026-11-28)
+- Distinguir monitor preto de janela inteira: consultar `vigia_webview.log` no perfil registrado e os PIDs do WebView filho do app. Crescimento isolado da GPU não prova falta de RAM.
+- `Functions/vigia_webview.py`: crescimento pede alívio do cache, sem encerrar a GPU. Contenção destrutiva fica para limite crítico ou RAM do sistema acabando. Recarga pontual preserva threads, callbacks e estado de saúde.
+- Regressão isolada: `py -3.13 testes/teste_vigia_piscadas.py` (7 casos, sem acessar processos do usuário); complementar com `py -3.13 testes/teste_recuperacao_gpu.py`. Teste aprovado não substitui acompanhar recorrência durante edição real.
+
+## polir_legendas.py (projeto montado fora do reel_fala)
+`py -3.13 tools/agente/polir_legendas.py projeto.vknv [--aplicar]`: maiúscula depois de . ? !, fecha buraco de legenda ≤ 1,5 s,
+sobe a legenda sobre GC/texto (estilo.py 32, igual ao app) e iguala a voz entre cortes (ganho + limiter). Edita a sequência ativa;
+backup `.antes_polir.vknv`. Builder próprio (podcast, entrevista) roda isto antes do conferir_edicao. O app também sobe a legenda
+sobre mídia "GC ..." (veLegEhGC). conferir_edicao não conta sigla solta (MCTI.) como legenda em maiúsculas.
+
+## normalizar_volume, esticar_corte, folha_quadros (29/11)
+- `tools/agente/normalizar_volume.py video [--so-medir]`: fora de -14/-16 LUFS normaliza só o áudio (loudnorm 2 passadas, vídeo copiado, troca no lugar). `exportar_conferencia.py` chama sozinho (`--sem-normalizar` só mede).
+- `tools/agente/esticar_corte.py projeto TEMPO_FIM DELTA [--aplicar]`: conserto do "sílaba órfã"/palavra comida do checar_cortes, com ripple.
+- `tools/agente/folha_quadros.py pasta saida.jpg`: quadros de vários vídeos numa imagem (PIL).
+- Harness: `vigia_licoes.py` (KaniCode) avisa "[Harness · caminho]" na 1ª falha de arquivo inexistente, com onde ele existe.
+
+## Photo: dois agentes ao mesmo tempo e limpeza de abas
+`const A = KNV.como('aba321')` = a API presa ao documento do dono: fila única (nada se mistura nos awaits), reativa o documento do dono antes de cada chamada e marca de quem é cada doc novo. Chamada solta de `KNV.*` continua valendo (dono nulo).
+`KNV.novo/abrir` fecham só as abas ULTRAPASSADAS do próprio dono (criadas pela API); nunca a de outro agente nem a que o Pailer abriu. Aba com alteração é arquivada em `D:\Kanivete\Photo\Arquivadas\*.iknv` antes de fechar (se não arquivar, fica). Limpeza sozinha a cada 5 min para aba do agente parada há 30 min. `KNV.abas()` lista com dono; `KNV.limparAbas({minutos, dono})` força. Teste: `testes/teste_photo_dois_agentes.py` (app na 9333).
+
+## Luz e Cor: Textura, realces locais, LUT .cube, Sat × Luz
+- `tex` (Textura), `hrec` (Recuperar realces), `sabr` (Abrir sombras): estágios locais na luma depois da LUT, ordem realces/sombras → Clareza → Textura (`VE_LC_FS_LOC` em editor-lc.js; `_lc_estagios` em video_cutter.py; `_shader_lc(..., extra=v)` em export_placa.py). Máscara dos realces limitada a ±0,06 do pixel (sem halo).
+- Look: `v.cl` = LUT .cube importada ({nome, n, h, d}), `lutm` = intensidade; entra na LUT 3D do efeito (passo 10), então exporta sem código novo. Curva de matiz `sl` (Sat × Luz).
+- Teste: `testes/teste_lc_local.py` (prévia WebGL × ffmpeg, headless) e `teste_lc_hsl.py`. Premiere ignora estes campos.
+
+### Luz e Cor: Máscara (Power Window)
+Seção "Máscara" do Luz e Cor: `mk` (0 nada, 1 círculo, 2 retângulo), `mkx/mky` centro %, `mkw/mkh` tamanho %, `mkf` suavidade, `mki` inverter. Limita TODA a correção do efeito (`veLcMascara`, shader VE_LC_FS_FIM mistura com o original). Exportação CPU: PNG da máscara por geq (`video_cutter._mascara_lc`) + maskedmerge; placa recusa (`motivo` = "máscara do Luz e Cor") e vai pela CPU. `mkr` rotação da janela. Rastreamento (Tracker do DaVinci): botões ◀◀ ◀| ■ |▶ ▶▶ e Limpar, eixos Pan/Tilt/Zoom/Rotação; usa `ve_rastrear` (Functions/rastreador.py) com job `lcmk*` (veOnRastro repassa a `veLcOnRastro`); dados em `v.mkt = {ref, pts:[[t fonte,x,y,esc,giro,conf]], e}`; prévia `veLcMascaraEm`; exportação `veLcMascaraAnim` → `mask.anim` → vídeo FFV1 da máscara (`_mascara_lc_video`). Teste: `testes/teste_lc_local.py` (casos 20–27).
+
+### Luz e Cor: Nós (seriais, como no DaVinci)
+Cada efeito `lc` do clipe é um nó; aplicados em série na ordem de `c.fx` (prévia e exportação já encadeiam). Faixa `#ve-lc-nos` no topo do painel: 01 → 02 →…, clique edita (`VELC.node`), duplo clique ou Ctrl+D liga/desliga, "+ Nó" ou Alt+S insere depois do atual (`veLcNoNovo`), "Apagar nó". `veLcFx(c)` devolve o nó atual; `veLcNos(c)` todos. Teste: caso 28–29 de `teste_lc_local.py`.
+
+### Luz e Cor: Qualificador do nó (DaVinci Qualifier)
+Seção "Qualificador HSL": faixa `qh/qw/qf/qs0/qs1/ql0/ql1`; `qn` = a faixa vira matte que limita TODA a correção do nó (× janela), tirada da entrada do nó. Acabamento: `qcb/qcw` (limpar preto/branco = níveis), `qb` (desfoque, fração 0,02·lado), `qni` inverter. Matte = LUT 3D cinza (`veLcQualLut`, exporta `o.qk`) → prévia VE_LC_FS_KEY + blur; ffmpeg `_lc_qual_params` (lut3d → extractplanes → lut → gblur → maskedmerge); placa recusa. "⌖ Pegar cor"/"⌖ +" (`veLcGotas`, amostra a entrada do nó), "Destacar" (`VELC.destacar`, só prévia, só o nó em edição), atalho "Pele". Teste: casos 30–32.
+
+### Luz e Cor: Gerenciamento de cor (DaVinci Color Space Transform)
+Primeira seção do painel. `cin` entrada (0 Rec.709, 1 S-Log3, 2 V-Log, 3 C-Log3, 4 LogC3, 5 Apple Log, 6 F-Log2, 7 N-Log; `VE_LC_CST`), `ctm` tom (0 nenhum, 1 simples por canal, 2 DaVinci pelo maior canal, padrão), `cout` saída (Gamma 2.4, sRGB, OETF 709), `cexp` exposição de entrada. `veLcCst`: log → linear → matriz de gamut (calculada das primárias, D65) → fora do gamut puxa para o cinza → tom → gama. Roda no começo de `veLcBuildLut` (LUT 65), então exportação ffmpeg/placa sem código novo; Premiere ignora. Teste: cinza 18% de cada log → 0,489; casos 33–34.
+
+### Luz e Cor: Rodas HDR (zonas, como no DaVinci)
+Seção "Rodas HDR (zonas)": Escuro, Sombra, Luz, Realce, cada uma com exposição (EV), temperatura, tint e saturação (`hz{d,s,l,h}{e,t,g,s}`), e `hzf` (suavidade). Zonas por EV do pixel em relação ao cinza 18% (`VE_LC_HDR_ZONAS`); Escuro/Sombra pesam tudo abaixo, Luz/Realce tudo acima. Conta em luz linear em `veLcHdr`, passo 8b de `veLcBuildLut` (depois das rodas): exporta pela mesma LUT. Teste `test_rodas_hdr_por_zona` (caso 35). Premiere ignora.
+
+### Escopos: CIE, 2×2, zoom e avisos (DaVinci)
+`frontend/js/editor-scopes.js`: modos em `VE_SC_MODOS` (onda, parade, vetor, histo, cie, quad). CIE 1931 xy com triângulo Rec.709 e D65 (`veScXy`, `veScCie`); 2×2 = parade, onda, vetorscópio e histograma (`veScQuad`); botão 2× amplia o vetorscópio (`VESC.zoom`, salvo em `ve-sc-zoom`); onda/parade/2×2 mostram % de estouro e preto (`veScClip`). Teste `testes/teste_scopes.py`.
+
+### Luz e Cor: copiar grade e antes/depois (DaVinci)
+`frontend/js/editor-lc.js`, faixa de nós: Copiar grade (`veLcCopiarGrade`, todos os nós lc do clipe em `VELC.grade`), Colar (`veLcColarGrade`: troca só os nós lc dos selecionados, ids novos, demais efeitos ficam), Do anterior / `=` (`veLcDoAnterior`, clipe anterior da mesma faixa). Antes|Depois / Alt+W = divisão (`VELC.cmp=1`, `cmpX`, Alt+arrastar no monitor); Original / Shift+D = sem correção (`cmp=2`). Só prévia (veLcDraw), entra na assinatura do cache (`veCacheSig`). Teste em `testes/teste_lc_local.py`.
+
+### Luz e Cor: contorno da janela no monitor e fidelidade em vídeo log
+`editor-lc.js` (fim, `veLcMk*`): com o painel Luz e Cor aberto e o nó com máscara, o monitor desenha a forma (linha cheia, tracejado = início da suavidade, alças laterais = largura/altura, bolinha = giro com Shift de 15°, dentro = mover), chamada em `veTfDesenhar` (editor-transform.js). Vale em camada de ajuste e com rastreamento.
+Fidelidade (S-Log3 Sony 4K 10-bit full range, 2026-12-10): prévia × export erro médio 1,5/255 (era 8,3, esverdeado). Correções: proxy com `out_range=tv` + marca de cor (`gerar_proxy`, `_gerar_proxy_parcial`; proxy antigo em faixa cheia é refeito em `_proxy_integro`); quadro do original (`main.ve_quadro_original`) em PNG via rgb48 com a matriz da fonte; clipe com Luz e Cor exporta em `rgba64le` até a LUT (+~30% de tempo). Conferir cor SEMPRE contra a conta BT.709 exata do YUV cru (`D:/Kanivete/Testes/scripts/lcq_cmp2.py`): o atalho 10→8 bits do ffmpeg (7 e 8.1) erra ~1 ponto e o log multiplica por ~3.

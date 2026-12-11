@@ -2,7 +2,7 @@
 // Pocket Editor — seleção e transformação direto no monitor (como no Premiere e no Photoshop)
 // Clique seleciona o objeto de cima sob o cursor (texto, imagem, vídeo); clique no vazio desmarca.
 // Caixa com 8 alças: arrastar escala a partir do ponto de ancoragem; por fora dos cantos, gira (Shift: de 15°
-// em 15°). A mira ⊕ é o ponto de ancoragem: arrastar muda o ponto sem mover o objeto. Alt+arrastar duplica.
+// em 15°). A mira ⊕ é o ponto de ancoragem: arrastar muda o ponto sem mover o objeto. Alt+arrastar duplica; Alt+clique (sem arrastar) devolve a âncora ao centro.
 // Ponto de ancoragem (c.p.ax / c.p.ay, em pixels da mídia; sem valor = centro): é o ponto da mídia que fica na
 // Posição e em volta do qual a escala e a rotação acontecem — ponto do quadro = Posição + R·S·(m − âncora).
 // =========================================================
@@ -223,6 +223,7 @@ function veTfDesenhar(ctx, cv, pv) {
     if (typeof veMoOverlay === 'function') veMoOverlay(ctx, pv);   // máscaras e caneta (editor-motion.js)
     if (typeof veCamOverlay === 'function') veCamOverlay(ctx, pv);   // Caneta de caminho em edição (editor-caminho.js)
     if (typeof veRtOverlay === 'function' && veRtOverlay(ctx, pv)) return;   // Rastreador: a caixa no lugar das alças
+    if (typeof veLcMkOverlay === 'function' && veLcMkOverlay(ctx, pv)) return;   // Luz e Cor: contorno da janela (Power Window) no lugar das alças
     const g = veTfGrupo();
     if (g) { veTfDesenharGrupo(ctx, pv, g); return; }
     const c = VE.clips[VE.sel];
@@ -471,6 +472,11 @@ function veTfFim(e) {
     }
     e.stopImmediatePropagation();
     setTimeout(() => { VEM.panned = false; }, 0);
+    // Alt+clique (sem arrastar) na camada: o ponto de ancoragem volta ao centro (padrão); a cópia só nasce com Alt+arrastar
+    if (!d.ativo && d.clonar && d.i != null && VE.clips[d.i]) {
+        const c = VE.clips[d.i], p = c.p || {};
+        if (p.ax != null || p.ay != null) { VE.sel = d.i; veTfAncoraEm(0.5, 0.5); return; }
+    }
     if (d.ativo) veRefresh();
 }
 

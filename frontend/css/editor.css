@@ -1923,6 +1923,26 @@ body.ve-kl-scrub, body.ve-kl-scrub * { cursor: ew-resize !important; }
 
 /* Luz e Cor: abas das curvas (RGB e as de Matiz/Saturação do Lumetri) */
 .ve-lc-ctabs { display: flex; flex-wrap: wrap; gap: 3px; }
+.ve-lc-nos { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--ve-border); }
+.ve-lc-no { min-width: 34px; padding: 3px 7px; border: 1px solid var(--ve-border); border-radius: 6px; background: var(--ve-bg); color: var(--ve-dim); font: 600 11px/1.2 inherit; cursor: pointer; }
+.ve-lc-no.mod { color: var(--ve-text); }
+.ve-lc-no.active { border-color: var(--ve-accent); box-shadow: 0 0 0 1px var(--ve-accent) inset; color: var(--ve-text); }
+.ve-lc-no.off { opacity: .45; text-decoration: line-through; }
+.ve-lc-no-seta { color: var(--ve-dim); font-style: normal; font-size: 10px; line-height: 1; align-self: center; }
+.ve-lc-no { position: relative; }
+.ve-lc-no.mod::after { content: ''; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--ve-accent); }
+.ve-lc-no-add { min-width: 26px; border-style: dashed; color: var(--ve-dim); }
+.ve-lc-no-add:hover { color: var(--ve-text); border-color: var(--ve-accent); }
+.ve-lc-nos-dir { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.ve-lc-ico { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--ve-dim); font-size: 13px; cursor: pointer; list-style: none; }
+.ve-lc-ico::-webkit-details-marker { display: none; }
+.ve-lc-ico:hover { color: var(--ve-text); background: var(--ve-bg); }
+.ve-lc-ico.active { color: var(--ve-text); border-color: var(--ve-accent); background: color-mix(in srgb, var(--ve-accent) 14%, var(--ve-bg)); }
+.ve-lc-mais { position: relative; }
+.ve-lc-mais-menu { position: absolute; right: 0; top: 100%; z-index: 30; display: flex; flex-direction: column; min-width: 150px; padding: 4px; margin-top: 2px; border: 1px solid var(--ve-border); border-radius: 6px; background: var(--ve-panel, var(--ve-bg)); box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.ve-lc-mais-menu button { text-align: left; padding: 5px 8px; border: 0; border-radius: 4px; background: none; color: var(--ve-text); font: 11px inherit; cursor: pointer; }
+.ve-lc-mais-menu button:hover:not(:disabled) { background: color-mix(in srgb, var(--ve-accent) 18%, transparent); }
+.ve-lc-mais-menu button:disabled { opacity: .4; cursor: default; }
 .ve-lc-ctab {
     flex: 1 1 auto; height: 22px; padding: 0 6px; border: 1px solid var(--ve-line-2); border-radius: 3px; background: var(--ve-bg);
     color: var(--ve-dim); font: 600 10px var(--ve-ui); cursor: pointer; position: relative; white-space: nowrap;
@@ -2850,3 +2870,12 @@ html.barra-propria .ve-float-bar .tb-bolas { display: flex; }
 .ve-ptab button:hover { background: var(--ve-line-2); color: var(--ve-text); }
 .ve-ptab-novo { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin: 0 0 1px 2px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--ve-dim); cursor: pointer; }
 .ve-ptab-novo:hover { background: var(--ve-panel-2); color: var(--ve-text); }
+
+/* Seletor de cor do pincel/forma: hex colável, conta-gotas e recentes */
+.ve-gr-cor { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.ve-gr-hex { width: 74px; font: 12px monospace; padding: 2px 4px; background: #1a1a1a; color: inherit; border: 1px solid #444; border-radius: 4px; }
+.ve-gr-recs { display: flex; gap: 3px; flex-wrap: wrap; flex-basis: 100%; }
+.ve-gr-rec { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #555; cursor: pointer; display: inline-block; }
+.ve-gr-rec:hover { outline: 1px solid var(--primary, #D4814A); }
+.ve-screen.ve-gr-gotas, .ve-screen.ve-gr-gotas * { cursor: crosshair !important; }
+.ve-screen.ve-gr-gotas .ve-gr-cursor { opacity: 0; }

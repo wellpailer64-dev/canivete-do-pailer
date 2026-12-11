@@ -1117,13 +1117,20 @@ def _proxy_integro(p):
     falhou → renomeia para .corrompido e a prévia é refeita. Resultado guardado em <proxy>.ok (só reconfere se mudar)."""
     marca = p + ".ok"
     try:
-        assin = f"{os.path.getsize(p)}:{int(os.path.getmtime(p))}"
+        assin = f"f2:{os.path.getsize(p)}:{int(os.path.getmtime(p))}"   # f2: já conferida a faixa (abaixo)
         if os.path.isfile(marca) and open(marca, encoding="utf-8").read() == assin:
             return True
         try:
-            dur = float(_probe_ffprobe(p).get("duration") or 0)
+            pr = _probe_ffprobe(p)
+            dur = float(pr.get("duration") or 0)
         except Exception:
-            dur = 0
+            pr, dur = {}, 0
+        # Prévia em faixa cheia (fonte Sony/log em full range, antes de 2026-12-10): o Chrome ignora a bandeira sem
+        # descrição de cor e esticava de novo — Luz e Cor (que lê a prévia) via log escuro e verde. Refaz em faixa tv.
+        if p.endswith(".mp4") and (pr.get("color_range") == "pc" or "yuvj" in str(pr.get("pix_fmt") or "")):
+            print("[proxy] em faixa cheia, refazendo:", p)
+            _apagar_item(p)
+            return False
         if _proxy_decodifica(p, dur):
             with open(marca, "w", encoding="utf-8") as f:
                 f.write(assin)
@@ -1340,13 +1347,18 @@ def gerar_proxy(path, info, out, on_pct, stop_event=None, thumbs_dir=None, thumb
         # um quadro a cada `passo`, começando no meio do primeiro intervalo (mesmos tempos de gerar_thumbs)
         th_saida = ["-map", "[t]", "-q:v", "6", "-fps_mode", "passthrough", os.path.join(thumbs_dir, "th_%04d.jpg")]
     th_filtro = f";[b]fps=fps={1 / passo:.6f}:start_time={passo / 2:.4f},scale=-2:96[t]" if th_saida else ""
+    # marca de cor da prévia (faixa tv: o scale converte as fontes em faixa cheia; matriz: a da fonte, pela regra da
+    # exportação). Sem marca o navegador chutava — num vídeo log a diferença saía ~3x maior no Luz e Cor
+    cs = str(info.get("color_space") or "").lower()
+    mtx_p = ("bt2020nc" if cs.startswith("bt2020") else "smpte170m" if cs in ("bt470bg", "smpte170m") else "bt709" if cs == "bt709"
+             else "bt709" if min(int(info.get("width") or 0), int(info.get("height") or 0)) >= 720 else "smpte170m")
     comum = ["-map", "0:a:0?", "-g", str(fps_gop), "-c:a", "aac", "-b:a", "128k", "-ac", "2",
-             "-metadata:s:v:0", "rotate=0",
+             "-metadata:s:v:0", "rotate=0", "-color_range", "tv", "-colorspace", mtx_p,
              "-movflags", "+faststart", out] + th_saida
 
     def _cpu():
         return [ffmpeg_path(), "-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i", path,
-                "-filter_complex", f"[0:v:0]scale={_PROXY_ESCALA}:flags=fast_bilinear,format=yuv420p"
+                "-filter_complex", f"[0:v:0]scale={_PROXY_ESCALA}:flags=fast_bilinear:out_range=tv,format=yuv420p"
                 + (",split[p][b]" + th_filtro if th_saida else "[p]"),
                 "-map", "[p]", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "fastdecode", "-crf", "28"] + comum
 
@@ -1354,7 +1366,7 @@ def gerar_proxy(path, info, out, on_pct, stop_event=None, thumbs_dir=None, thumb
         # a placa não decodifica (H.264 10-bit/4:2:2 de câmera, MXF): o processador decodifica e reduz, a placa
         # codifica (medido, MXF 1080p59 4:2:2 10-bit: CPU 105 s → 78 s por 20 s de vídeo)
         return [ffmpeg_path(), "-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i", path,
-                "-filter_complex", f"[0:v:0]scale={_PROXY_ESCALA}:flags=fast_bilinear,format=yuv420p"
+                "-filter_complex", f"[0:v:0]scale={_PROXY_ESCALA}:flags=fast_bilinear:out_range=tv,format=yuv420p"
                 + (",split[p][b]" + th_filtro if th_saida else "[p]"),
                 "-map", "[p]", "-c:v", "h264_nvenc", "-preset", "p1", "-rc", "vbr", "-cq", "28", "-b:v", "0",
                 "-bf", "0"] + comum
@@ -1362,7 +1374,7 @@ def gerar_proxy(path, info, out, on_pct, stop_event=None, thumbs_dir=None, thumb
     def _cuda():
         return [ffmpeg_path(), "-y", "-v", "error", "-nostats", "-progress", "pipe:1",
                 "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-i", path,
-                "-filter_complex", f"[0:v:0]scale_cuda={_PROXY_ESCALA}:format=yuv420p,hwdownload,format=yuv420p"
+                "-filter_complex", f"[0:v:0]scale_cuda={_PROXY_ESCALA}:format=yuv420p,hwdownload,format=yuv420p,scale=out_range=tv,format=yuv420p"
                 + (",split[p][b]" + th_filtro if th_saida else "[p]"),
                 "-map", "[p]", "-c:v", "h264_nvenc", "-preset", "p1", "-rc", "vbr", "-cq", "28", "-b:v", "0",
                 "-bf", "0"] + comum
@@ -1377,7 +1389,7 @@ def gerar_proxy(path, info, out, on_pct, stop_event=None, thumbs_dir=None, thumb
         # rotação zerada na entrada: com -noautorotate a matriz do original ia para a prévia e girava de novo
         return [ffmpeg_path(), "-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-display_rotation:v:0", "0",
                 "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-i", path,
-                "-filter_complex", f"[0:v:0]scale_cuda={_PROXY_ESCALA}:format=yuv420p,hwdownload,format=yuv420p,{giro}"
+                "-filter_complex", f"[0:v:0]scale_cuda={_PROXY_ESCALA}:format=yuv420p,hwdownload,format=yuv420p,scale=out_range=tv,format=yuv420p,{giro}"
                 + (",split[p][b]" + th_filtro if th_saida else "[p]"),
                 "-map", "[p]", "-c:v", "h264_nvenc", "-preset", "p1", "-rc", "vbr", "-cq", "28", "-b:v", "0",
                 "-bf", "0"] + comum
@@ -1386,7 +1398,7 @@ def gerar_proxy(path, info, out, on_pct, stop_event=None, thumbs_dir=None, thumb
         # VP9 com alfa (yuva420p) no WebM: o navegador toca com a transparência. Só no processador (o NVENC não
         # tem alfa); realtime/cpu-used 8 para a conversão não demorar. As miniaturas saem sobre preto.
         return [ffmpeg_path(), "-y", "-v", "error", "-nostats", "-progress", "pipe:1", "-i", path,
-                "-filter_complex", f"[0:v:0]scale={_PROXY_ESCALA}:flags=fast_bilinear,format=yuva420p"
+                "-filter_complex", f"[0:v:0]scale={_PROXY_ESCALA}:flags=fast_bilinear:out_range=tv,format=yuva420p"
                 + (",split[p][b]" + th_filtro if th_saida else "[p]"),
                 "-map", "[p]", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0",
                 "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-crf", "32", "-b:v", "0",
@@ -1726,8 +1738,8 @@ def _gerar_proxy_parcial(path, info, out, faixas, on_pct, stop_event, lado):
             n = max(1, int(round((b - a) * fps)))
             arq = os.path.join(pasta, f"p{k:04d}.ts")
             if usado:
-                vf = (f"[0:v:0]scale_cuda={_proxy_escala(lado)}:format=yuv420p,hwdownload,format=yuv420p,fps={taxa}[p]" if cuda else
-                      f"[0:v:0]scale={_proxy_escala(lado)}:flags=fast_bilinear,format=yuv420p,fps={taxa}[p]")
+                vf = (f"[0:v:0]scale_cuda={_proxy_escala(lado)}:format=yuv420p,hwdownload,format=yuv420p,scale=out_range=tv,format=yuv420p,fps={taxa}[p]" if cuda else
+                      f"[0:v:0]scale={_proxy_escala(lado)}:flags=fast_bilinear:out_range=tv,format=yuv420p,fps={taxa}[p]")
                 af = f";[0:a:0]aresample=48000,apad,atrim=0:{n / fps:.6f}[s]" if som else ""
                 cmd = ([ffmpeg_path(), "-y", "-v", "error", "-nostats", "-progress", "pipe:1"]
                        + (["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"] if cuda else [])
@@ -1738,7 +1750,7 @@ def _gerar_proxy_parcial(path, info, out, faixas, on_pct, stop_event, lado):
                                         stop_event, baixa=True)
                 if rc != 0 and cuda:   # a placa não leu este arquivo: o pedaço sai pelo processador
                     cuda = False
-                    vf = f"[0:v:0]scale={_proxy_escala(lado)}:flags=fast_bilinear,format=yuv420p,fps={taxa}[p]"
+                    vf = f"[0:v:0]scale={_proxy_escala(lado)}:flags=fast_bilinear:out_range=tv,format=yuv420p,fps={taxa}[p]"
                     cmd = [x for x in cmd if x not in ("-hwaccel", "cuda", "-hwaccel_output_format")]
                     cmd[cmd.index("-filter_complex") + 1] = vf + af
                     rc, err = _run_progress(cmd, n / fps, lambda p: None, stop_event, baixa=True)
@@ -3583,6 +3595,32 @@ def _num(v, lo, hi, padrao=0.0):
         return padrao
 
 
+def _lc_estagios(v, mw, mh):
+    """Estágios locais do Luz e Cor na luma (BT.709, faixa cheia, 10 bits) → [(k, σ em px, expressão do lut2)].
+    x = luma do estágio, y = luma desfocada. Mesmas contas da prévia (editor-lc.js, VE_LC_FS_LOC)."""
+    est = []
+    m = min(mw, mh)
+
+    def suave(a, b):   # smoothstep(a, b, máscara) como expressão do lut2; máscara = y limitada a ±0,06 de x (sem halo)
+        t = f"clip((clip(y,x-61.4,x+61.4)/1023-{a})/({b}-{a}),0,1)"
+        return f"({t}*{t}*(3-2*{t}))"
+    kh = _num(v.get("hrec"), 0, 1)
+    ks = _num(v.get("sabr"), 0, 1)
+    sig = _num(v.get("loc_s"), 0, 0.2) * m
+    if (kh > 1e-4 or ks > 1e-4) and sig > 0.3:
+        d = f"(-{kh:.5f}*0.35*{suave(0.35, 0.95)}+{ks:.5f}*0.30*(1-{suave(0.05, 0.5)})*(1-x/1023))*1023"
+        est.append((0, sig, f"clip(x+{d},0,1023)"))
+    kc = _num(v.get("clar"), -2, 2)
+    sig = _num(v.get("clar_s"), 0, 0.2) * m
+    if abs(kc) > 1e-4 and sig > 0.3:
+        est.append((kc, sig, f"clip(x+{kc:.5f}*(x-y)*4*x*(1023-x)/1046529,0,1023)"))
+    kt = _num(v.get("tex"), -2, 2)
+    sig = _num(v.get("tex_s"), 0, 0.2) * m
+    if abs(kt) > 1e-4 and sig > 0.3:
+        est.append((kt, sig, f"clip(x+{kt:.5f}*(x-y),0,1023)"))
+    return est
+
+
 def _lut_cube(n, b64):
     """LUT 3D do Luz e Cor (calculada na interface, editor-lc.js: Uint16 little-endian, r mais rápido)
     gravada como .cube. Mesmo conteúdo = mesmo arquivo (clipes cortados compartilham a LUT)."""
@@ -3686,6 +3724,136 @@ def _mascara_vinheta(w, h, ang):
     except Exception:
         return None
     _mascaras_vinheta[chave] = p
+    return p
+
+
+_mascaras_lc = {}
+
+
+def _lc_mascara_params(v):
+    """Máscara do Luz e Cor (editor-lc.js veLcMascara) já limitada, ou None."""
+    m = (v or {}).get("mask")
+    if not isinstance(m, dict) or int(_num(m.get("f"), 0, 2)) not in (1, 2):
+        return None
+    p = {"f": int(_num(m.get("f"), 0, 2)), "cx": _num(m.get("cx"), -1, 2, 0.5), "cy": _num(m.get("cy"), -1, 2, 0.5),
+         "hx": _num(m.get("hx"), 0.005, 2, 0.25), "hy": _num(m.get("hy"), 0.005, 2, 0.25),
+         "fe": _num(m.get("fe"), 0, 1, 0.3), "inv": 1 if m.get("inv") else 0, "r": _num(m.get("r"), -100, 100, 0)}
+    # rastreada (editor-lc.js veLcMascaraAnim): [[T da camada, cx, cy, hx, hy, r]] em ordem de tempo
+    an = []
+    for q in m.get("anim") or []:
+        if isinstance(q, (list, tuple)) and len(q) >= 6:
+            an.append((_num(q[0], -1e6, 1e6), _num(q[1], -5, 5, 0.5), _num(q[2], -5, 5, 0.5), _num(q[3], 0.002, 10, 0.25),
+                       _num(q[4], 0.002, 10, 0.25), _num(q[5], -100, 100, 0)))
+    if len(an) >= 2:
+        p["anim"] = sorted(an)
+    return p
+
+
+def _lc_qual_params(v):
+    """Qualificador do nó (editor-lc.js veLcQualExport): {cube, lo, hi, blur, inv} ou None."""
+    q = (v or {}).get("qk")
+    if not isinstance(q, dict) or not q.get("lut"):
+        return None
+    try:
+        cube = _lut_cube(q.get("n"), q["lut"])
+    except Exception:
+        cube = None
+    if not cube:
+        return None
+    lo = _num(q.get("lo"), 0, 0.5, 0)
+    return {"cube": cube, "lo": lo, "hi": max(lo + 0.01, _num(q.get("hi"), 0.5, 1, 1)),
+            "blur": _num(q.get("blur"), 0, 0.05, 0), "inv": 1 if q.get("inv") else 0}
+
+
+def _mascara_lc_np(w, h, f, fe, inv, cx, cy, hx, hy, r):
+    """A mesma conta do shader (VE_LC_FS_FIM) em numpy, no centro do pixel → uint8"""
+    import numpy as np
+    xs = (np.arange(w, dtype=np.float32) + 0.5) - cx * w
+    ys = (np.arange(h, dtype=np.float32) + 0.5) - cy * h
+    dx, dy = xs[None, :], ys[:, None]
+    co, si = math.cos(r), math.sin(r)
+    qx = (co * dx + si * dy) / (hx * w)
+    qy = (co * dy - si * dx) / (hy * h)
+    d = np.hypot(qx, qy) if f == 1 else np.maximum(np.abs(qx), np.abs(qy))
+    a = 1.0 - fe
+    t = np.clip((d - a) / (1.0001 - a), 0, 1)
+    s = 1 - t * t * (3 - 2 * t)
+    if inv:
+        s = 1 - s
+    return np.clip(np.rint(s * 255), 0, 255).astype(np.uint8)
+
+
+def _mascara_lc_video(w, h, m):
+    """Máscara rastreada: vídeo cinza (FFV1) com a janela em cada quadro, tempo 0 = início da camada; entre os quadros
+    rastreados interpola, fora deles segura a ponta. Cache por conteúdo; None se não der."""
+    import numpy as np
+    an = m["anim"]
+    ts = np.array([q[0] for q in an])
+    dts = np.diff(ts)
+    dts = dts[dts > 1e-4]
+    if not len(dts):
+        return None
+    dt = float(np.median(dts))
+    fim = max(float(ts[-1]), 0.0)
+    n = int(math.floor(fim / dt + 1e-6)) + 1
+    if n > 200000:
+        return None
+    chave = hashlib.sha1(json.dumps([w, h, m["f"], m["fe"], m["inv"], an], default=float).encode()).hexdigest()[:20]
+    p = os.path.join(_work_dir(), f"mlcv_{chave}.mkv")
+    if os.path.isfile(p) and os.path.getsize(p) > 0:
+        return p
+    cols = [np.array([q[k] for q in an]) for k in range(1, 6)]
+    tmp = p + ".tmp.mkv"
+    try:
+        proc = subprocess.Popen([ffmpeg_path(), "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{w}x{h}",
+                                 "-framerate", f"{1.0 / dt:.6f}", "-i", "-", "-c:v", "ffv1", tmp],
+                                stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=_creationflags())
+        for i in range(n):
+            t = i * dt
+            cx, cy, hx, hy, r = (float(np.interp(t, ts, c)) for c in cols)
+            proc.stdin.write(_mascara_lc_np(w, h, m["f"], m["fe"], m["inv"], cx, cy, hx, hy, r).tobytes())
+        proc.stdin.close()
+        proc.wait(timeout=600)
+        if proc.returncode != 0 or not os.path.isfile(tmp):
+            return None
+        os.replace(tmp, p)
+    except Exception:
+        return None
+    return p
+
+
+def _mascara_lc(w, h, m):
+    """PNG cinza w×h com a máscara do Luz e Cor (mesma conta do shader VE_LC_FS_FIM, no centro do pixel). Cache por
+    tamanho e valores; None se não der para gerar."""
+    w, h = int(w), int(h)
+    if m.get("anim"):
+        return _mascara_lc_video(w, h, m)
+    chave = (w, h) + tuple(round(m[k], 5) for k in ("f", "cx", "cy", "hx", "hy", "fe", "inv", "r"))
+    p = _mascaras_lc.get(chave)
+    if p and os.path.isfile(p):
+        return p
+    co, si = math.cos(m["r"]), math.sin(m["r"])
+    dx = f"((X+0.5)-{m['cx'] * w:.4f})"
+    dy = f"((Y+0.5)-{m['cy'] * h:.4f})"
+    qx = f"(({co:.7f}*{dx}+{si:.7f}*{dy})/{m['hx'] * w:.4f})"
+    qy = f"(({co:.7f}*{dy}-{si:.7f}*{dx})/{m['hy'] * h:.4f})"
+    d = f"hypot({qx},{qy})" if m["f"] == 1 else f"max(abs({qx}),abs({qy}))"
+    a = 1.0 - m["fe"]
+    t = f"clip(({d}-{a:.5f})/{1.0001 - a:.5f},0,1)"
+    s = f"(1-{t}*{t}*(3-2*{t}))"
+    if m["inv"]:
+        s = f"(1-{s})"
+    nome = "mlc_" + "_".join(str(x) for x in chave).replace(".", "p").replace("-", "m") + ".png"
+    p = os.path.join(_work_dir(), nome)
+    try:
+        r = subprocess.run([ffmpeg_path(), "-y", "-v", "error", "-f", "lavfi", "-i",
+                            f"color=c=black:s={w}x{h}:d=0.04,format=gray,geq=lum='255*{s}'",
+                            "-frames:v", "1", p], capture_output=True, timeout=60, creationflags=_creationflags())
+        if r.returncode != 0 or not os.path.isfile(p):
+            return None
+    except Exception:
+        return None
+    _mascaras_lc[chave] = p
     return p
 
 
@@ -3988,6 +4156,13 @@ def _filtros_fx(fx, mw, mh, tag="x"):
                            f"crop={mw}:{mh}:{folga}:{folga},format=rgba")
         elif t == "lc":
             # Luz e Cor: cor pela LUT (trilinear, igual à textura 3D da prévia), depois nitidez e vinheta
+            # Máscara: a cópia original segue em paralelo e volta no fim pela máscara (maskedmerge)
+            mk_p = _lc_mascara_params(v)
+            mk_png = _mascara_lc(mw, mh, mk_p) if mk_p else None
+            mk_r = f"{tag}f{j}mk"
+            qk = _lc_qual_params(v)
+            if mk_png or qk:   # 16 bits: a LUT do ramo corrigido roda sem perder a precisão da fonte (10-bit/log)
+                out.append(f"format=rgba64le,split[{mk_r}O][{mk_r}G];[{mk_r}G]null")
             if v.get("lut"):
                 try:
                     cube = _lut_cube(v.get("n"), v["lut"])
@@ -3997,14 +4172,14 @@ def _filtros_fx(fx, mw, mh, tag="x"):
                     out.append(f"lut3d=file={_caminho_filtro(cube)}:interp=trilinear")
             # Clareza (editor-lc.js: VE_LC_FS_CLAR): Y += k·(Y − gaussiano de Y)·4Y(1−Y), só na luma (BT.709, faixa
             # cheia, como a prévia); a cor (U/V) fica como está
-            kc = _num(v.get("clar"), -2, 2)
-            sig = _num(v.get("clar_s"), 0, 0.2) * min(mw, mh)
-            if abs(kc) > 1e-4 and sig > 0.3:
-                r = f"{tag}f{j}k"
+            # Estágios locais na luma, em ordem: Realces/Sombras locais → Clareza → Textura (a prévia faz o mesmo)
+            for ie, (est_k, est_sig, est_expr) in enumerate(_lc_estagios(v, mw, mh)):
+                r = f"{tag}f{j}k{ie}"
                 # em 10 bits: menos arredondamento nas duas conversões (a prévia faz em ponto flutuante)
                 ida = "scale=out_color_matrix=bt709:out_range=pc,format=yuv444p10le"
                 volta = "scale=in_color_matrix=bt709:in_range=pc,format=rgba"
-                expr = f"clip(x+{kc:.5f}*(x-y)*4*x*(1023-x)/1046529,0,1023)"
+                expr = est_expr
+                sig = est_sig
                 miolo = (f"{ida},split[{r}a][{r}b];[{r}b]gblur=sigma={sig:.3f}:planes=1[{r}c];"
                          f"[{r}a][{r}c]lut2=c0='{expr}':c1=x:c2=x,{volta}")
                 if tag.startswith("a"):   # camada de ajuste: sem alfa para guardar
@@ -4015,7 +4190,7 @@ def _filtros_fx(fx, mw, mh, tag="x"):
             nit = _num(v.get("sharp"), 0, 5)
             ang = _num(v.get("vig"), 0, 1.5708)
             nit_depois = 0.0
-            if nit > 0.001 and tag.startswith("a") and j == len(fx) - 1:
+            if nit > 0.001 and tag.startswith("a") and j == len(fx) - 1 and not mk_png:
                 # camada de ajuste com o Luz e Cor por último: a nitidez (só na luma) vai depois da volta para YUV
                 # (_NIT_NO_YUV, ver exportar_video). Em RGBA o ffmpeg convertia para YUV e voltava só para ela
                 # (7 ms/quadro em 1080×1920; no YUV, 3,6). A vinheta antes dela: varia devagar no quadro, a ordem
@@ -4044,6 +4219,28 @@ def _filtros_fx(fx, mw, mh, tag="x"):
                 r = f"{tag}f{j}"
                 out.append(f"format=rgba,split[{r}a][{r}b];[{r}a]format=gbrp,vignette=angle={ang:.5f}:dither=0[{r}c];"
                            f"[{r}b]alphaextract[{r}m];[{r}c][{r}m]alphamerge,format=rgba")
+            if mk_png or qk:
+                # matte final: janela (PNG/vídeo) × qualificador (entrada do nó → LUT cinza → níveis → desfoque)
+                janela = ""
+                if mk_png:
+                    repete = "" if mk_png.endswith(".mkv") else ",loop=-1:size=1"   # rastreada: um quadro por instante
+                    janela = f"movie={_caminho_filtro(mk_png)},format=gray{repete}"
+                    if not repete and qk:
+                        janela += ",tpad=stop=-1:stop_mode=clone"   # o vídeo da janela pode acabar antes do clipe
+                if qk:
+                    lo, hi = qk["lo"], qk["hi"]
+                    nivel = f"clip((val/255-{lo:.5f})/{hi - lo:.5f},0,1)*255"
+                    if qk["inv"]:
+                        nivel = f"255-{nivel}"
+                    sig = qk["blur"] * min(mw, mh)
+                    borra = f",gblur=sigma={sig:.3f}" if sig >= 0.3 else ""
+                    out.append(f"format=gbrap[{mk_r}g];[{mk_r}O]split[{mk_r}o0][{mk_r}q];[{mk_r}q]format=rgb24,"
+                               f"lut3d=file={_caminho_filtro(qk['cube'])}:interp=trilinear,format=gbrp,extractplanes=r,"
+                               f"lut=c0='{nivel}'{borra}" + (f"[{mk_r}k];{janela}[{mk_r}j];[{mk_r}k][{mk_r}j]blend=all_mode=multiply:shortest=1" if janela else "")
+                               + f",format=gbrap[{mk_r}m];[{mk_r}o0]format=gbrap[{mk_r}o];[{mk_r}o][{mk_r}g][{mk_r}m]maskedmerge,format=rgba")
+                else:
+                    out.append(f"format=gbrap[{mk_r}g];{janela},format=gbrap[{mk_r}m];[{mk_r}O]format=gbrap[{mk_r}o];"
+                               f"[{mk_r}o][{mk_r}g][{mk_r}m]maskedmerge,format=rgba")
     return out
 
 
@@ -4181,6 +4378,24 @@ def _clipe_tem_alfa(path):
 
 
 _matriz_cache = {}
+
+
+_bits_cache = {}
+
+
+def _mais_de_8_bits(path):
+    """Vídeo de 10/12/16 bits (log de câmera, ProRes, HEVC Main 10)? Pelo pix_fmt do ffprobe, guardado por arquivo."""
+    try:
+        chave = (path, os.path.getmtime(path))
+    except OSError:
+        return False
+    if chave not in _bits_cache:
+        try:
+            pf = str(probe(path).get("pix_fmt") or "")
+        except Exception:
+            pf = ""
+        _bits_cache[chave] = bool(re.search(r"p(9|10|12|14|16)(le|be)?$|^p0(10|12|16)|^(rgb|bgr|gbr)a?(48|64)|16(le|be)$", pf))
+    return _bits_cache[chave]
 
 
 def _matriz_clipe(path, padrao):
@@ -5037,7 +5252,12 @@ def _exportar_video(path, segmentos, formato_saida="mp4", qualidade="medium", re
                     fim_cadeia = filtros_clip + [de_rgb]
                 prgb = para_rgb
                 if c["tipo"] == "video" and (c["path"] or path):
-                    prgb = f"scale=in_color_matrix={_matriz_clipe(c['path'] or path, mtx)},format=rgba"
+                    # Luz e Cor: 16 bits até a LUT (fonte 10-bit/log: em 8 bits a curva do log esticava os degraus →
+                    # banding e ~1 ponto a menos; prévia × export num S-Log3 da Sony, 2026-12-10). Depois volta a rgba
+                    # Só fonte de mais de 8 bits: num 8-bit o caminho de 16 bits do ffmpeg se afasta da prévia (caso "cor")
+                    prof = ("rgba64le" if any(f.get("t") == "lc" and f.get("on", True) for f in c["fx"])
+                            and _mais_de_8_bits(c["path"] or path) else "rgba")
+                    prgb = f"scale=in_color_matrix={_matriz_clipe(c['path'] or path, mtx)},format={prof}"
                 cadeia = f"{src}{vel}" + ",".join([f"fps=fps={fps}:start_time=0"] + ([reducao] if reducao else [])
                                                   + [prgb] + fim_cadeia)
             if c.get("pula"):

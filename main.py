@@ -954,30 +954,42 @@ def ve_quadro_original(path, t, largura=2560):
         t = max(0.0, float(t))
         largura = max(320, min(3840, int(largura or 2560)))
         st = os.stat(path)
-        chave = hashlib.md5(f"{os.path.basename(path).lower()}|{st.st_size}|{st.st_mtime}|{t:.4f}|{largura}".encode()).hexdigest()[:16]
+        # m3 (2026-12-10): PNG com a matriz da fonte (antes o JPEG levava o YUV BT.709 do vídeo HD como se fosse o BT.601 do JPEG)
+        chave = hashlib.md5(f"m4|{os.path.basename(path).lower()}|{st.st_size}|{st.st_mtime}|{t:.4f}|{largura}".encode()).hexdigest()[:16]
         pasta = os.path.join(video_cutter._midia_dir(), "quadros_originais")
         os.makedirs(pasta, exist_ok=True)
         # com transparência (GC em ProRes 4444, VP9 com alfa): PNG com alfa; em JPEG o fundo virava um retângulo PRETO
         # no monitor parado com o proxy desligado (GC_Acores, Grafite Contra Enchente, 2026-11-07)
-        dec, alfa = [], False
+        dec, alfa, mtx = [], False, "bt709"
         try:
             pr = subprocess.run([video_cutter.ffprobe_path(), "-v", "error", "-select_streams", "v:0", "-show_entries",
-                                 "stream=codec_name,pix_fmt:stream_tags", "-of", "json", path],
+                                 "stream=codec_name,pix_fmt,width,height,color_space:stream_tags", "-of", "json", path],
                                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
                                 creationflags=video_cutter._creationflags())
             v0 = (json.loads(pr.stdout or "{}").get("streams") or [{}])[0]
             alfa = video_cutter._tem_alfa(v0.get("pix_fmt"), v0.get("tags"))
+            # matriz da fonte, pela mesma regra da exportação (marca de cor; sem marca: HD = BT.709, SD = BT.601).
+            # Num vídeo log o erro da matriz errada sai ~3x maior depois da conversão do Luz e Cor (S-Log3 esverdeado)
+            cs = str(v0.get("color_space") or "").lower()
+            mtx = ("bt2020" if cs.startswith("bt2020") else "bt601" if cs in ("bt470bg", "smpte170m") else "bt709" if cs == "bt709"
+                   else "bt709" if min(int(v0.get("width") or 0), int(v0.get("height") or 0)) >= 720 else "bt601")
             if alfa and v0.get("codec_name") in ("vp8", "vp9"):
                 dec = ["-c:v", "libvpx-vp9" if v0.get("codec_name") == "vp9" else "libvpx"]   # o decodificador nativo perde o alfa
         except Exception:
             pass
-        ext = "png" if alfa else "jpg"
+        # sempre PNG (RGB): o JPEG do ffmpeg 8.1 sai com a cor torta (matriz/faixa na conversão RGB→YUV do mjpeg;
+        # medido 2026-12-10: até ~1 ponto em B e G, ~3x maior depois do Luz e Cor num vídeo log). Mesmo tempo (~1,5 s 4K)
+        ext = "png"
         arq = os.path.join(pasta, f"q_{chave}.{ext}")
         if not os.path.isfile(arq):
             tmp = arq + ".tmp." + ext
-            saida = ["-pix_fmt", "rgba"] if alfa else ["-q:v", "2"]
+            saida = ["-pix_fmt", "rgba"] if alfa else ["-pix_fmt", "rgb24", "-compression_level", "1"]
             r = subprocess.run([video_cutter.ffmpeg_path(), "-v", "error", "-y", "-ss", f"{t:.4f}"] + dec + ["-i", path, "-frames:v", "1",
-                                "-vf", f"scale='min({largura},iw)':-2:flags=lanczos"] + saida + [tmp],
+                                # YUV→RGB em 16 bits: o atalho 10→8 bits do ffmpeg erra a matriz (~1 ponto no verde de um
+                                # S-Log3, conferido contra a conta BT.709 exata); a exportação faz igual (rgba64le)
+                                "-vf", (f"scale='min({largura},iw)':-2:flags=lanczos:in_color_matrix={mtx}" if alfa else
+                                        f"scale=in_color_matrix={mtx},format=rgb48le,scale='min({largura},iw)':-2:flags=lanczos,format=rgb24")]
+                                + saida + [tmp],
                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
                                creationflags=video_cutter._creationflags())
             if r.returncode != 0 or not os.path.isfile(tmp):

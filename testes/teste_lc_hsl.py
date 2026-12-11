@@ -70,8 +70,8 @@ class HSLTest(unittest.TestCase):
 
     def test_painel_expoe_controles_e_faixas(self):
         self.p.evaluate('veLcBuild()')
-        self.assertEqual(self.p.locator('[data-sec=secondary] input[type=range]').count(),10)
-        self.assertEqual(self.p.locator('[data-la=secfaixa]').all_text_contents(),['Vermelhos','Verdes','Azuis'])
+        self.assertEqual(self.p.locator('[data-sec=secondary] input[type=range]').count(),13)   # + acabamento da matte (qcb, qcw, qb)
+        self.assertEqual(self.p.locator('[data-la=secfaixa]').all_text_contents(),['Vermelhos','Verdes','Azuis','Pele'])
         self.assertIn('sem reconhecer objetos',self.p.locator('[data-sec=secondary]').inner_text())
 
     def test_faixa_serializa_e_reset_preserva_ajustes_globais(self):
