@@ -158,7 +158,34 @@ const VE_FX = {
             { k: 'hue', nome: 'Rotação de matiz', min: -180, max: 180, step: 1, def: 0, un: '°' },
             // Clareza (Clarity do Camera Raw): contraste local nos meios-tons; roda depois da LUT, como a nitidez
             { k: 'clar', nome: 'Clareza', min: -100, max: 100, step: 1, def: 0, un: '' },
+            // Textura: contraste só do detalhe fino (poros, tecido, folhagem); negativo alisa sem borrar as bordas
+            { k: 'tex', nome: 'Textura', min: -100, max: 100, step: 1, def: 0, un: '' },
+            // Realces/Sombras locais: máscara da luminância desfocada (suave, sem halo); mexem na região, não no pixel
+            { k: 'hrec', nome: 'Recuperar realces', min: 0, max: 100, step: 1, def: 0, un: '' },
+            { k: 'sabr', nome: 'Abrir sombras', min: 0, max: 100, step: 1, def: 0, un: '' },
             // Correção secundária por faixa HSL, depois dos ajustes globais, na mesma LUT.
+            // Gerenciamento de cor (Color Space Transform): entrada log da câmera → Rec.709, antes de toda a correção
+            { k: 'cin', nome: 'Espaço de entrada', min: 0, max: 7, step: 1, def: 0, un: '', oculto: true },
+            { k: 'ctm', nome: 'Mapeamento de tom', min: 0, max: 2, step: 1, def: 2, un: '', oculto: true },
+            { k: 'cout', nome: 'Gama de saída', min: 0, max: 2, step: 1, def: 0, un: '', oculto: true },
+            { k: 'cexp', nome: 'Exposição de entrada', min: -4, max: 4, step: 0.05, def: 0, un: 'EV' },
+            // Rodas HDR (zonas por EV em volta do cinza 18%, como no DaVinci): cada zona puxa tudo abaixo (Escuro/Sombra) ou acima (Luz/Realce)
+            ...[['d', 'Escuro'], ['s', 'Sombra'], ['l', 'Luz'], ['h', 'Realce']].flatMap(([z, n]) => [
+                { k: 'hz' + z + 'e', nome: n + ' · exposição', min: -2, max: 2, step: 0.01, def: 0, un: 'EV' },
+                { k: 'hz' + z + 't', nome: n + ' · temperatura', min: -100, max: 100, step: 1, def: 0, un: '' },
+                { k: 'hz' + z + 'g', nome: n + ' · tint', min: -100, max: 100, step: 1, def: 0, un: '' },
+                { k: 'hz' + z + 's', nome: n + ' · saturação', min: 0, max: 200, step: 1, def: 100, un: '%' }]),
+            { k: 'hzf', nome: 'Suavidade das zonas', min: 0, max: 100, step: 1, def: 50, un: '' },
+            { k: 'lutm', nome: 'Intensidade da LUT', min: 0, max: 100, step: 1, def: 100, un: '%' },
+            // Máscara (Power Window): limita a correção inteira a um círculo/retângulo; 0 = sem máscara, 1 = círculo, 2 = retângulo
+            { k: 'mk', nome: 'Forma da máscara', min: 0, max: 2, step: 1, def: 0, un: '' },
+            { k: 'mkx', nome: 'Centro X', min: -50, max: 150, step: 0.5, def: 50, un: '%' },
+            { k: 'mky', nome: 'Centro Y', min: -50, max: 150, step: 0.5, def: 50, un: '%' },
+            { k: 'mkw', nome: 'Largura', min: 1, max: 200, step: 0.5, def: 50, un: '%' },
+            { k: 'mkh', nome: 'Altura', min: 1, max: 200, step: 0.5, def: 50, un: '%' },
+            { k: 'mkf', nome: 'Suavidade da borda', min: 0, max: 100, step: 1, def: 30, un: '%' },
+            { k: 'mki', nome: 'Inverter', min: 0, max: 1, step: 1, def: 0, un: '' },
+            { k: 'mkr', nome: 'Rotação da janela', min: -180, max: 180, step: 0.5, def: 0, un: '°' },
             { k: 'qh', nome: 'Cor central', min: 0, max: 360, step: 1, def: 0, un: '°' },
             { k: 'qw', nome: 'Alcance da cor', min: 5, max: 180, step: 1, def: 30, un: '°' },
             { k: 'qf', nome: 'Suavidade', min: 0, max: 100, step: 1, def: 50, un: '%' },
@@ -169,12 +196,23 @@ const VE_FX = {
             { k: 'qe', nome: 'Exposição da faixa', min: -3, max: 3, step: 0.05, def: 0, un: 'EV' },
             { k: 'qs', nome: 'Saturação da faixa', min: 0, max: 200, step: 1, def: 100, un: '%' },
             { k: 'qr', nome: 'Rotação da faixa', min: -180, max: 180, step: 1, def: 0, un: '°' },
+            // Qualificador do nó (DaVinci): a faixa acima vira uma matte que limita a correção inteira do nó
+            { k: 'qn', nome: 'Qualificador limita o nó', min: 0, max: 1, step: 1, def: 0, un: '' },
+            { k: 'qni', nome: 'Inverter a matte', min: 0, max: 1, step: 1, def: 0, un: '' },
+            { k: 'qcb', nome: 'Limpar preto', min: 0, max: 100, step: 1, def: 0, un: '' },
+            { k: 'qcw', nome: 'Limpar branco', min: 0, max: 100, step: 1, def: 0, un: '' },
+            { k: 'qb', nome: 'Desfoque da matte', min: 0, max: 100, step: 1, def: 0, un: '' },
         ],
-        extra: ['cv', 'cw', 'hc'],
-        neutro: v => veLcColorNeutral(v) && !(v.sharp > 0) && !(v.vig > 0) && !v.clar,
+        extra: ['cv', 'cw', 'hc', 'cl', 'mkt'],
+        neutro: v => veLcColorNeutral(v) && !(v.sharp > 0) && !(v.vig > 0) && !v.clar && !v.tex && !v.hrec && !v.sabr,
         draw: (a, v, env) => veLcDraw(a, v, env),
         exportar: v => {
-            const o = { sharp: veLcSharpAmt(v), vig: veLcVigAngle(v), clar: veLcClarAmt(v), clar_s: VE_LC_CLAR_SIGMA };
+            const o = { sharp: veLcSharpAmt(v), vig: veLcVigAngle(v), clar: veLcClarAmt(v), clar_s: VE_LC_CLAR_SIGMA,
+                tex: veLcTexAmt(v), tex_s: VE_LC_TEX_SIGMA, hrec: veLcRecAmt(v), sabr: veLcSabrAmt(v), loc_s: VE_LC_LOC_SIGMA };
+            const m = veLcMascara(v);
+            if (m) o.mask = m;
+            const qk = veLcQualExport(v);
+            if (qk) o.qk = qk;
             if (!veLcColorNeutral(v)) { o.n = veLcLut(v).n; o.lut = veLcLutB64(v); }
             return o;
         },
@@ -910,6 +948,7 @@ function veFxRender(c, src, sz, alvo, T) {
             g.ctx.drawImage(a.cv, m, m);
             a = g; env.w += 2 * m; env.h += 2 * m; mais += m;
         }
+        env.f = f;
         a = d.draw(a, v, env);
     });
     a.cv._mais = mais / q;
@@ -936,7 +975,10 @@ function veSombraAplicar(ctx, s, k) {
 function veFxExport(c) {
     return veFxActive(c).filter(f => !VE_FX[f.t].constante && !VE_FX[f.t].ovt).map(f => {
         const d = VE_FX[f.t], v = veFxValues(f);
-        return { id: f.id, t: f.t, v: d.exportar ? d.exportar(v) : v };
+        const o = d.exportar ? d.exportar(v) : v;
+        // máscara do Luz e Cor rastreada: a janela anda (tempo da camada) — video_cutter._mascara_lc_video
+        if (f.t === 'lc' && o.mask && typeof veLcMascaraAnim === 'function') { const an = veLcMascaraAnim(c, v); if (an) o.mask = an; }
+        return { id: f.id, t: f.t, v: o };
     });
 }
 

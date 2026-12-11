@@ -82,7 +82,10 @@ function veMixClipes() {
         .map(c => {
             const f = fd.get(c) || c;
             // volume e pan da trilha (Mixer de trilhas) por último: depois dos efeitos do clipe, como no Premiere
-            const afx = [...(typeof veAfxExport === 'function' ? veAfxExport(c) : []), veTrkAfx(c.tr)];
+            const proprio = typeof veAfxExport === 'function' ? veAfxExport(c) : [];
+            // Anti Noise no Mixer: vale para todos os clipes da trilha (limpa a fonte de cada um, como o do clipe)
+            const an = proprio.some(x => x.t === 'antinoise') ? null : veTrkAntiNoise(c.tr);
+            const afx = [...proprio, ...(an ? [an] : []), veTrkAfx(c.tr)];
             // 11º: volume animado pela Caneta [[s desde o início do clipe na timeline, dB]] (editor-caneta.js)
             const vk = typeof veCnVolExport === 'function' ? veCnVolExport(c, f.st) : null;
             return [+f.st.toFixed(5), +f.s.toFixed(5), +f.e.toFixed(5), +(c.g || 0).toFixed(2), veMid(c),
@@ -97,13 +100,19 @@ function veMixAtivo() { return veAudioPronto(); }
 const VE_MIX_MIN = -96;
 const veMixDb = v => v == null ? 0 : v <= VE_MIX_MIN ? -200 : +v;
 function veMasterDb() { return veMixDb(VE.master && VE.master.vol); }
+function veTrkAntiNoise(tr) {
+    const s = (tr >= 0 && VE_TRK.a[tr]) || {};
+    if (!s.fx || !s.fx.length || typeof veAfxExport !== 'function') return null;
+    return veAfxExport({ afx: s.fx.filter(f => f.t === 'antinoise') })[0] || null;
+}
 function veTrkAfx(tr) {
     const s = (tr >= 0 && VE_TRK.a[tr]) || {};
     const lim = typeof veMasterLim === 'function' && VE.master && VE.master.lim && VE.master.lim.on !== false;
     const g = veMixDb(s.vol) + (lim ? 0 : veMasterDb());
     const v = { g: +Math.max(-200, g).toFixed(2), p: +(+s.pan || 0).toFixed(1), tr };
     // rack de efeitos da trilha (Mixer): vai junto; a prévia e a exportação somam os clipes da trilha antes deles
-    const bus = s.fx && s.fx.length && typeof veAfxExport === 'function' ? veAfxExport({ afx: s.fx }) : [];
+    // Anti Noise do rack não vai no barramento: é aplicado em cada clipe da trilha (veTrkAntiNoise)
+    const bus = s.fx && s.fx.length && typeof veAfxExport === 'function' ? veAfxExport({ afx: s.fx }).filter(x => x.t !== 'antinoise') : [];
     if (bus.length) v.bus = bus;
     return { t: 'trk', v };
 }
@@ -469,6 +478,8 @@ function veCacheClear(silencioso) {
 
 // Edição: descarta só os quadros cuja assinatura mudou (depois que a edição termina)
 function veCacheInvalidate() {
+    // A prévia em disco precisa refletir a edição já no próximo desenho; só a poda da RAM pode esperar.
+    if (typeof vePrInvalidar === 'function') vePrInvalidar();
     const c = veCache();
     clearTimeout(c.podaT);
     c.podaT = setTimeout(veCachePodar, 250);
@@ -495,7 +506,7 @@ function veCachePodar() {
 // Assinatura do quadro f: tudo o que muda a imagem dele
 function veCacheSig(f) {
     const t = f / (VE.fps || 30);
-    const partes = [VE.seqW, VE.seqH];
+    const partes = [VE.seqW, VE.seqH, typeof VELC === 'object' && VELC.cmp ? [VELC.cmp, VELC.cmpX] : 0];   // antes/depois do Luz e Cor
     VE.clips.forEach(c => {
         if (veIsAudio(c) || t < c.st - VE_CACHE_MARGEM || t >= veEnd(c) + VE_CACHE_MARGEM) return;
         const m = veMediaOf(c);
@@ -1491,7 +1502,11 @@ function veLegDaAncora(l) {
     return { ...l, st, en: +en.toFixed(3), pt, texto, ancora: { ...A, st, tx: texto } };
 }
 let _veLegAssin = '';
-const veLegTextosNaTela = () => VE.clips.filter(c => c.tx && String(c.tx.t || '').trim() && !veClipOff(c)).map(c => [c.st, veEnd(c)]);
+const VE_LEG_PY_SOBE = 32;   // % acima: legenda sobe por cima do destaque/GC em vez de sumir (igual a reel_fala.PY_SOBE)
+// GC renderizado (mídia "GC ...") também é texto na tela: podcast EP1 29/11 tinha 7 legendas por cima do GC em .mov
+// só no vertical: no horizontal a legenda fica embaixo do GC (pedido do Pailer 29/11, não subir quase no rosto)
+const veLegEhGC = c => (VE.seqH || 0) > (VE.seqW || 0) && c.m != null && c.x !== 'a' && /^GC /i.test(String((VE.media[c.m] || {}).name || '').split(/[\\/]/).pop());
+const veLegTextosNaTela = () => VE.clips.filter(c => ((c.tx && String(c.tx.t || '').trim()) || veLegEhGC(c)) && !veClipOff(c)).map(c => [c.st, veEnd(c)]);
 const veLegAssinClipes = () => VE.clips.map(c => c.m == null ? (c.tx ? `t${c.st.toFixed(3)},${veEnd(c).toFixed(3)},${c.off ? 1 : 0}` : '')
     : `${c.m},${c.tr},${c.x || ''},${c.st.toFixed(3)},${c.s.toFixed(3)},${c.e.toFixed(3)},${c.v || 1},${c.off ? 1 : 0}`).join('|');
 function veLegAcompanharCortes() {
@@ -1519,15 +1534,13 @@ function veLegAcompanharCortes() {
     // nunca encavala: cada uma termina antes da próxima começar
     novo.sort((a, b) => a.st - b.st);
     novo.forEach((l, i) => { const p = novo[i + 1]; if (p && l.en > p.st) { novo[i] = { ...l, en: Math.max(l.st + 0.05, p.st) }; mudou = true; } });
-    // nunca por cima de texto na tela (destaque, título): encurta até o texto entrar; sem espaço, sai
+    // nunca por cima de texto na tela (destaque, título) e NUNCA some: sobe acima do texto (28/11/2026, Reel 16: apagar
+    // ou encurtar aqui deixava buracos de ~3 s na fala, reprovado pelo Pailer). Legenda já posicionada (estilo.py) fica.
     const W = veLegTextosNaTela();
-    for (let i = novo.length - 1; i >= 0; i--) {
-        let l = novo[i];
-        for (const [a, b] of W) {
-            if (!(l.st < b - VE_EPS && l.en > a + VE_EPS)) continue;
-            if (a - l.st >= 0.35) { l = { ...l, en: a }; novo[i] = l; mudou = true; }
-            else { novo.splice(i, 1); mudou = true; break; }
-        }
+    for (let i = 0; i < novo.length; i++) {
+        const l = novo[i];
+        if (l.corteManual || (l.estilo && l.estilo.py != null)) continue;
+        if (W.some(([a, b]) => l.st < b - VE_EPS && l.en > a + VE_EPS)) { novo[i] = { ...l, estilo: { ...(l.estilo || {}), py: VE_LEG_PY_SOBE } }; mudou = true; }
     }
     if (mudou) { VE.legendas = novo; if (typeof VETX !== 'undefined' && VETX.legSel >= novo.length) VETX.legSel = -1; }
     _veLegAssin = veLegAssinClipes()
@@ -3563,6 +3576,7 @@ function veClipMenu(i, x, y, doc) {
         <button class="ve-ctx-item" data-ctx="pj">Mostrar no projeto</button>
         ${typeof veEhComp === 'function' && veEhComp(veMediaOf(c)) ? '<button class="ve-ctx-item" data-ctx="abrircomp">Abrir Comp<kbd>duplo clique</kbd></button><button class="ve-ctx-item" data-ctx="descomp">Descompactar Comp</button>' : ''}
         <button class="ve-ctx-item" data-ctx="comp">Criar Comp…<kbd>Ctrl+Shift+C</kbd></button>
+        <button class="ve-ctx-item" data-ctx="mogrt" title="Gera um .mogrt (Premiere / After Effects) com os campos do Gráficos essenciais">Criar MOGRT…</button>
         <button class="ve-ctx-item" data-ctx="cenas" title="Acha os blocos de cena e põe cada um numa Comp que só organiza (o resultado não muda)">Agrupar cenas em Comps</button>
         ${veSelLista().includes(c) && new Set(veSelLista().map(o => o.lk || o)).size > 1 ? '<button class="ve-ctx-item" data-ctx="sinc">Sincronizar clipes (pelo áudio)</button>' : ''}
         ${veSelLista().includes(c) && (veTemLapela() || veSelLista().some(o => veEhLapela(veMediaOf(o)))) && veSelLista().some(o => veTemSom(o) && !veEhLapela(veMediaOf(o))) ? '<button class="ve-ctx-item" data-ctx="lapela" title="Acha o som de cada tomada nas lapelas do projeto (nome com &quot;lapela&quot;), põe o trecho vinculado e desativa o som da câmera">Sincronizar com lapela</button>' : ''}
@@ -3587,6 +3601,12 @@ function veClipMenu(i, x, y, doc) {
             if (it.dataset.ctx === 'sinc') { veClipMenuFechar(); veSincronizarClipes(); return; }
             if (it.dataset.ctx === 'lapela') { veClipMenuFechar(); veSincronizarLapela(); return; }
             if (it.dataset.ctx === 'cenas') { veClipMenuFechar(); veCompAgruparCenas(); return; }
+            if (it.dataset.ctx === 'mogrt') {
+                if (!veSelLista().includes(VE.clips[i])) veSelDefinir([VE.clips[i]], VE.clips[i]);
+                veClipMenuFechar();
+                veMogrtCriarDialogo();
+                return;
+            }
             if (it.dataset.ctx === 'comp') {
                 if (!veSelLista().includes(VE.clips[i])) veSelDefinir([VE.clips[i]], VE.clips[i]);
                 veClipMenuFechar();
@@ -4181,7 +4201,8 @@ function veDrawMonitor() {
     // sem quadro do vídeo principal (buscando): mantém o último quadro na tela em vez de piscar preto
     // (como no Premiere). Busca lenta (3 vídeos 4K em camadas, CPU ocupada: > 600 ms) pintava PRETO no meio da
     // edição — gravado no app do Pailer em 2026-10-23. Segura até 6 s; com erro no player, só 600 ms (não congela)
-    if (falta && !novo) {
+    // Redimensionar agora apagaria o último quadro justamente enquanto o novo ainda está buscando.
+    if (falta && cv.width && cv.height) {
         const agora = performance.now();
         if (!VE._monHold) VE._monHold = agora;
         const erro = v.error || [...VECAM.slot.values()].some(k => VEX[k] && VEX[k].error);
@@ -5247,7 +5268,9 @@ async function veOpenProject(path) {
     if (VE.exportRunning || (typeof veApBloqueado === 'function' && veApBloqueado())) return false;
     if (typeof VEAP !== 'undefined' && path) {
         const aberta = VEAP.abas.find(a => a.path && a.path.replace(/\\/g, '/').toLowerCase() === path.replace(/\\/g, '/').toLowerCase());
-        if (aberta) return veApAtivar(aberta.id);
+        // aba do mesmo projeto que falhou ao abrir (tela "Drop a video", timeline vazia): fecha e abre de novo
+        if (aberta && aberta.id === VEAP.ativa && !VE.ready && !VE.dirty) await veApFechar(aberta.id);
+        else if (aberta) return veApAtivar(aberta.id);
     }
     if (typeof VEAP !== 'undefined') VEAP.abrindo = true;
     try {
@@ -5266,6 +5289,8 @@ async function veOpenProject(path) {
         VE._pendingProject = { data: d, path: r.path, name: r.name, missing: r.missing || [], premiere: r.premiere || null };
         VE.dirty = false;
         const faltaBase = !d.video || (r.missing || []).includes(d.video);
+        // aberto por MCP/ponte com outra ferramenta na frente: veOpenPath ignora se o Vídeo não está ativo
+        if (!veIsActive() && typeof switchTool === 'function') { switchTool('video-cutter'); await new Promise(r => setTimeout(r, 120)); }
         if (faltaBase) veOpenLostProject();
         else veOpenPath(d.video);
         return true;
@@ -5757,6 +5782,7 @@ function veAlternarAtivo() {
 // Botões do cabeçalho da trilha (olho, cadeado, mudo, alvo). todasDoTipo (Shift+clique no alvo): todas as do tipo
 function veTrackToggle(kind, k, act, todasDoTipo) {
     const st = veTrackState(kind, k);
+    const topoAntes = act === 'hide' && VE.ready ? veTopAt(VE.playhead) : -1;
     st[act] = !st[act];
     if (act === 'semAlvo' && todasDoTipo) {
         for (let j = 0; j < veTrackCount(); j++) veTrackState(kind, j).semAlvo = st.semAlvo;
@@ -5776,7 +5802,14 @@ function veTrackToggle(kind, k, act, todasDoTipo) {
     if (act === 'semAlvo') { veBuildHeads(); return; }
     if (act === 'hide') veCacheInvalidate();
     veBuildHeads();
-    if (act === 'hide' && VE.ready) veSyncPlayer(true);   // o clipe de baixo pode passar a ser o que toca
+    if (act === 'hide') {
+        // O olho só muda a visibilidade: não reconstrói Projeto, textos, efeitos e áudio da timeline inteira.
+        // Se outro vídeo assumiu o topo, sincronizar já desenha; camada de Cor/ajuste só pede um desenho.
+        if (VE.ready && veTopAt(VE.playhead) !== topoAntes) veSyncPlayer(true);
+        else veDrawMonitor();
+        veDraw();
+        return;
+    }
     if (act === 'mute' || act === 'solo') veMixMudou();
     veRefresh();
 }

@@ -2,7 +2,7 @@
     py -3.13 tools/agente/ajustar.py SINTOMA projeto.vknv [argumentos da ferramenta...]
     py -3.13 tools/agente/ajustar.py ajuda            (lista sintomas)
     py -3.13 tools/agente/ajustar.py indicar "texto do pedido do Pailer"   (sugere o sintoma)
-Sintomas: conferir | midia | emenda | corte | pessoas | legenda | abrir
+Sintomas: conferir | midia | emenda | corte | pessoas | legenda | polir | abrir
 Sempre começa por 'conferir'; o resto vem do conserto que ela imprime. Sem --aplicar as ferramentas só medem.
 """
 import os
@@ -19,6 +19,7 @@ SINTOMAS = {
     "corte": ("checar_cortes.py", "palavra comida no início/fim do corte: projeto [--timeline Nome]", r"comeu|cort\w+ (?:a |as )?(?:palavra|fala|voz)|borda|cortando|corte (?:seco|brusco)"),
     "pessoas": ("pessoas_repetidas.py", "mesma pessoa em dois números de contagem", r"pessoa repetida|mesma pessoa|contagem"),
     "legenda": ("legenda_caixa.py", "maiúsculas/erros de legenda: entrada.srt saida.srt", r"legenda|mai[uú]scula|min[uú]scula"),
+    "polir": ("polir_legendas.py", "minúscula, buraco de legenda, legenda sobre GC, voz desigual: projeto [--aplicar]", r"encavala|por cima do gc|voz desigual|volume diferente|buraco"),
     "abrir": ("abrir_teste.py", "abrir no app de teste (--fechar ao terminar)", r"abrir|mostrar no app"),
 }
 

@@ -43,8 +43,13 @@ PASSO_S = 3
 LIVRE_BAIXO_MB = 1500      # RAM livre do sistema que, com o WebView grande, já é emergência
 CONTENCAO_DEPOIS_S = 20    # tempo entre matar o renderer e, se continuar, a árvore toda
 
-_estado = {"thread": None, "contencao": 0.0, "ultimo_incidente": 0.0, "amostras": collections.deque(maxlen=400)}
-_fn_salvar = {"f": None}   # callback que pede à página para salvar (definido pelo main)
+# A recarga pontual mantém o vigia vivo e seus callbacks; não cria uma segunda thread.
+if '_estado' not in globals():
+    _estado = {"thread": None, "contencao": 0.0, "ultimo_incidente": 0.0, "amostras": collections.deque(maxlen=400)}
+if '_fn_salvar' not in globals():
+    _fn_salvar = {"f": None}   # callback que pede à página para salvar (definido pelo main)
+if '_fn_aliviar' not in globals():
+    _fn_aliviar = {"f": None}
 
 
 def arquivo_log():
@@ -160,6 +165,11 @@ def _seguro(f):
 
 
 def _conter(procs, motivo):
+    # Também protege o laço já em execução quando este módulo é atualizado sem fechar o app.
+    if not _emergencia(sum(_mb(p) for p in procs), psutil.virtual_memory().available / 1048576):
+        _estado['contencao'] = 0.0
+        _gpu_inchada(procs, CRESCE_MBS)
+        return
     agora = time.time()
     if not _estado["contencao"]:
         _estado["contencao"] = agora
@@ -193,31 +203,37 @@ def _conter(procs, motivo):
         _estado["contencao"] = 0.0
 
 
-GPU_MB = _env_int("KANIVETE_VIGIA_GPU_MB", 2500)   # processo da placa acima disto e crescendo: recria só ele (sem esperar o crítico)
+GPU_MB = _env_int("KANIVETE_VIGIA_GPU_MB", 2500)   # acima disto e crescendo: pede alívio sem recriar a placa
 
 
 def _gpu_inchada(procs, cresce):
-    """Quase todo incidente de 2026-11 foi o gpu-process do WebView2 inchando (1,6 a 4,6 GB) com o app parado em
-    playback/prévia. Matar só esse processo é seguro (o Chromium recria sozinho, a página não perde estado) e evita a
-    trava de minutos que o pico causava. No máximo uma vez a cada 2 min."""
+    """Crescimento isolado pede alívio, não morte da GPU: reiniciá-la pisca a janela inteira mesmo com RAM livre."""
     agora = time.time()
-    if agora - _estado.get("gpu_morta", 0) < 120 or cresce < CRESCE_MBS:
+    if agora - _estado.get("gpu_alivio", 0) < 120 or cresce < CRESCE_MBS:
         return
     gpu = [p for p in procs if _tipo(p) == "gpu-process" and _mb(p) >= GPU_MB]
     if gpu:
-        _estado["gpu_morta"] = agora
-        print(f"[vigia] gpu-process {gpu[0].pid} com {_mb(gpu[0]):.0f} MB crescendo: recriando só ele", flush=True)
-        _seguro(gpu[0].kill)
+        _estado["gpu_alivio"] = agora
+        print(f"[vigia] gpu-process {gpu[0].pid} com {_mb(gpu[0]):.0f} MB crescendo: solicitando alívio sem reiniciar", flush=True)
+        if _fn_aliviar['f']:
+            threading.Thread(target=lambda: _seguro(_fn_aliviar['f']), daemon=True, name='vigia-aliviar').start()
+
+
+def _emergencia(total, livre):
+    return total >= CRITICO_MB or (total >= LIVRE_BAIXO_MB * 2 and livre < LIVRE_BAIXO_MB)
 
 
 # --- saúde da página: tela branca / página que não responde mais ---------------------------------------------------
-_SAUDE = {"url": None, "falhas": 0, "recargas": []}
+if '_SAUDE' not in globals():
+    _SAUDE = {"url": None, "falhas": 0, "recargas": []}
 SAUDE_PASSO_S = 6
 SAUDE_FALHAS = 7          # ~45 s sem resposta, com a página parada (CPU baixa), antes de recarregar
 
 
 def _responde(janela, espera=5.0):
     """True se a página respondeu a um 1+1 dentro do prazo (a chamada roda numa thread: página presa não prende o vigia)."""
+    if _fn_aliviar['f'] is None:
+        _fn_aliviar['f'] = lambda: janela.evaluate_js("typeof veCacheSoltarPlaca==='function' && veCacheSoltarPlaca()")
     caixa = []
 
     def _t():
@@ -346,7 +362,7 @@ def _laco():
                 motivo, critico = f"RAM livre {livre:.0f} MB com WebView em {total:.0f} MB", True
             elif total >= CRESCE_MIN_MB and cresce >= CRESCE_MBS:
                 motivo = f"WebView crescendo {cresce:.1f} MB/s ({total:.0f} MB)"
-                critico = total >= ALTO_MB
+                critico = _emergencia(total, livre)
             elif total >= ALTO_MB:
                 motivo = f"WebView em {total:.0f} MB (alto)"
             if motivo:
@@ -366,6 +382,8 @@ def iniciar(salvar=None, janela=None):
     if psutil is None or os.environ.get("KANIVETE_VIGIA") == "0" or _estado["thread"] is not None:
         return False
     _fn_salvar["f"] = salvar
+    if janela is not None:
+        _fn_aliviar['f'] = lambda: janela.evaluate_js("typeof veCacheSoltarPlaca==='function' && veCacheSoltarPlaca()")
     t = threading.Thread(target=_laco, name="vigia-webview", daemon=True)
     _estado["thread"] = t
     t.start()

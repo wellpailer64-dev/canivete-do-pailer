@@ -103,8 +103,11 @@ function veTxaLayout(x) {
             const esp = !ch.trim();
             if (esp) { if (!noEspaco) iP++; noEspaco = true; return; }
             noEspaco = false;
-            const px = x0 + ctx.measureText(cs.slice(0, j).join('')).width;
-            chars.push({ ch, x: px, w: ctx.measureText(ch).width, base, linha: k, iL: iL++, iP, j, nLinha: cs.length });
+            // posição = largura até o fim da letra − largura dela: inclui o kerning com a anterior (V+a),
+            // senão o "a" nasce no lugar sem kerning e salta para a esquerda quando a animação acaba
+            const cw = ctx.measureText(ch).width;
+            const px = x0 + ctx.measureText(cs.slice(0, j + 1).join('')).width - cw;
+            chars.push({ ch, x: px, w: cw, base, linha: k, iL: iL++, iP, j, nLinha: cs.length });
         });
         if (!noEspaco) iP++;
     });

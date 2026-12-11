@@ -420,20 +420,76 @@ Object.assign(IE_FILTROS, {
     }),
     // ── Correção de lente (aba Personalizado): distorção, aberração cromática, vinheta ──
     correcaoLente: ieFd('Correção de lente', [ieN('dist', 'Remover distorção', -100, 100, 0), ieN('ca', 'Corrigir franja ciano/vermelho', -100, 100, 0),
-        ieN('vin', 'Vinheta: quantidade', -100, 100, 0), ieN('meio', 'Vinheta: ponto médio', 0, 100, 50)], v => c => {
-        const w = c.width, h = c.height, cx = w / 2, cy = h / 2, R = Math.hypot(cx, cy), kd = -v.dist / 100 * 0.35;
-        const base = v.dist ? ieFAbs(c, (x, y) => { const nx = (x - cx) / R, ny = (y - cy) / R, r2 = nx * nx + ny * ny, f = 1 + kd * r2; return [cx + nx * f * R, cy + ny * f * R]; }) : c;
-        const img = ieFImg(base), d = img.data, s = new Uint8ClampedArray(d), kc = v.ca / 100 * 0.006;
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-            const i = (y * w + x) * 4, t = Math.hypot(x - cx, y - cy) / R;
-            if (kc) {   // vermelho e azul em escalas um pouco diferentes
-                for (const [k, esc] of [[0, 1 + kc], [2, 1 - kc]]) { const sx = Math.round(cx + (x - cx) * esc), sy = Math.round(cy + (y - cy) * esc); if (sx >= 0 && sy >= 0 && sx < w && sy < h) d[i + k] = s[(sy * w + sx) * 4 + k]; }
-            }
-            if (v.vin) { const m = Math.max(0.05, v.meio / 100), f = Math.min(1, Math.max(0, (t - m * 0.7) / (1 - m * 0.7))), g = 1 + v.vin / 100 * f * f; d[i] *= g; d[i + 1] *= g; d[i + 2] *= g; }
-        }
+        ieN('vin', 'Vinheta: quantidade', -100, 100, 0), ieN('meio', 'Vinheta: ponto médio', 0, 100, 50),
+        ieN('pv', 'Perspectiva vertical', -100, 100, 0), ieN('ph', 'Perspectiva horizontal', -100, 100, 0)], v => c => {
+        const img = ieFImg(c);
+        ieLenteDados(img, v, 0, 0, c.width, c.height);
         return ieFTela(img);
     }),
 });
+
+// ── Correção de lente: núcleo compartilhado pelo filtro e pela camada de ajuste ──
+// img = região (ImageData) cujo canto está em (ox, oy) no documento W×H; centro e raio vêm SEMPRE do documento inteiro,
+// por isso a camada pode compor por pedaços sem emenda. Perspectiva → distorção → franja (R/B em escalas) → vinheta.
+function ieLenteMargem(v, W, H) {
+    const cx = W / 2, cy = H / 2, R = Math.hypot(cx, cy);
+    const m = Math.abs(v.dist || 0) / 100 * 0.35 * R * 1.3 + Math.abs(v.ca || 0) / 100 * 0.006 * R
+        + (Math.abs(v.pv || 0) + Math.abs(v.ph || 0)) / 100 * 0.4 * Math.max(cx, cy);
+    return m > 0 ? Math.ceil(m) + 3 : 0;
+}
+function ieLenteDados(img, v, ox, oy, W, H) {
+    const w = img.width, h = img.height, d = img.data, s = new Uint8ClampedArray(d);
+    const cx = W / 2, cy = H / 2, R = Math.hypot(cx, cy), kd = -(v.dist || 0) / 100 * 0.35, kc = (v.ca || 0) / 100 * 0.006;
+    const kv = (v.pv || 0) / 100 * 0.4, kh = (v.ph || 0) / 100 * 0.4;
+    const vin = v.vin || 0, m = Math.max(0.05, (v.meio ?? 50) / 100);
+    if (!kd && !kc && !kv && !kh && !vin) return img;
+    const geo = !!(kd || kc || kv || kh);
+    const amostra = (px, py, k) => {   // bilinear no canal k, px/py em coordenadas locais da região (bordas repetidas)
+        px = px < 0 ? 0 : px > w - 1 ? w - 1 : px; py = py < 0 ? 0 : py > h - 1 ? h - 1 : py;
+        const x0 = px | 0, y0 = py | 0, x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0, fx = px - x0, fy = py - y0;
+        const a = s[(y0 * w + x0) * 4 + k], b = s[(y0 * w + x1) * 4 + k], c = s[(y1 * w + x0) * 4 + k], e = s[(y1 * w + x1) * 4 + k];
+        return (a + (b - a) * fx) * (1 - fy) + (c + (e - c) * fx) * fy;
+    };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, X = ox + x, Y = oy + y;
+        if (geo) {
+            // canal → posição de origem (G sem franja; R e B em escalas ligeiramente diferentes)
+            for (const [k, esc] of [[0, 1 + kc], [1, 1], [2, 1 - kc]]) {
+                let px = cx + (X - cx) * esc, py = cy + (Y - cy) * esc;
+                if (kv || kh) {   // trapézio: cada linha (ou coluna) é esticada em torno do centro
+                    const nx = (px - cx) / cx, ny = (py - cy) / cy;
+                    px = cx + (px - cx) * (1 + kv * ny); py = cy + (py - cy) * (1 + kh * nx);
+                }
+                if (kd) { const nx = (px - cx) / R, ny = (py - cy) / R, f = 1 + kd * (nx * nx + ny * ny); px = cx + nx * f * R; py = cy + ny * f * R; }
+                d[i + k] = amostra(px - ox, py - oy, k);
+            }
+        }
+        if (vin) {
+            const t = Math.hypot(X - cx, Y - cy) / R, f = Math.min(1, Math.max(0, (t - m * 0.7) / (1 - m * 0.7))), g = 1 + vin / 100 * f * f;
+            d[i] *= g; d[i + 1] *= g; d[i + 2] *= g;
+        }
+    }
+    return img;
+}
+// camada de ajuste (botão ◐ do painel Camadas): afeta tudo o que está embaixo, ao vivo, com opacidade, modo e máscara
+IE_AJ_CAMADAS.correcaoLente = {
+    nome: 'Correção de lente', kind: 'lenscorrection',
+    campos: [['dist', 'Remover distorção', -100, 100, 0], ['ca', 'Corrigir franja ciano/vermelho', -100, 100, 0],
+        ['pv', 'Perspectiva vertical', -100, 100, 0], ['ph', 'Perspectiva horizontal', -100, 100, 0],
+        ['vin', 'Vinheta: quantidade', -100, 100, 0], ['meio', 'Vinheta: ponto médio', 0, 100, 50]],
+    aj: v => ({ t: 'lente', v: { dist: v.dist, ca: v.ca, pv: v.pv, ph: v.ph, vin: v.vin, meio: v.meio } }),
+};
+if (typeof IE_NOME_AJ === 'object') IE_NOME_AJ.correcaoLente = 'Correção de lente';
+function ieLenteAjusteImg(img, L, o) { ieLenteDados(img, L.ajuste.v, o.x, o.y, IE.doc.w, IE.doc.h); }
+// quanto a composição por regiões precisa olhar em volta, somando todas as camadas de ajuste que olham os vizinhos
+function ieMargemAjustes(doc) {
+    let m = 0;
+    iePercorrer(doc.camadas, L => {
+        if (!L.visivel || L.tipo !== 'ajuste' || !L.ajuste) return;
+        if (L.ajuste.t === 'lente') m += ieLenteMargem(L.ajuste.v, doc.w, doc.h);
+    });
+    return m;
+}
 
 // células (Cristalizar = Voronoi com a cor média; Pontilhismo = pontos dessa cor sobre a cor de fundo)
 function ieFCelulas(c, t, modo) {

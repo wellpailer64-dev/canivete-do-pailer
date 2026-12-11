@@ -22,13 +22,19 @@ try:
 except Exception:
     pass
 KB = r"D:/Kanivete/Plugins/kanibrowser/kb.py"
-COLETOR = r"""(async()=>{const z=ms=>new Promise(r=>setTimeout(r,ms));const S=new Map();
-const col=()=>document.querySelectorAll('a[href*="/photo/"]').forEach(a=>{const d=a.querySelector('[style*="background-image"]')||a.parentElement.querySelector('[style*="background-image"]');const m=d&&d.style.backgroundImage.match(/url\("?([^")]+)/);const im=!m&&a.querySelector('img[src*="googleusercontent.com/pw/"]');if(m)S.set(a.getAttribute('href'),[a.getAttribute('aria-label')||'',m[1].split('=')[0]]);else if(im)S.set(a.getAttribute('href'),[a.getAttribute('aria-label')||'',im.src.split('=')[0]]);});
+COLETOR = r"""(async()=>{const z=ms=>new Promise(r=>setTimeout(r,ms));
+// estado na janela: cada chamada rola ~25 s (o navegador corta JS longo); o Python chama até 'fim'
+const G=window.__gf=window.__gf||{S:new Map(),V:new Map(),parado:0,antes:-1,ini:0};const S=G.S,V=G.V;
+const col=()=>document.querySelectorAll('a[href*="/photo/"]').forEach(a=>{const h=a.getAttribute('href');if(!V.has(h))V.set(h,a.getAttribute('aria-label')||'');const d=a.querySelector('[style*="background-image"]')||a.parentElement.querySelector('[style*="background-image"]');const m=d&&d.style.backgroundImage.match(/url\("?([^")]+)/);const im=!m&&a.querySelector('img[src*="googleusercontent.com/pw/"]');if(m)S.set(h,m[1].split('=')[0]);else if(im)S.set(h,im.src.split('=')[0]);});
 const sc=[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+200&&/(auto|scroll)/.test(getComputedStyle(e).overflowY));
-let parado=0,antes=-1;
-for(let i=0;i<200&&parado<6;i++){col(); sc.forEach(e=>e.scrollTop+=700); window.scrollBy(0,700); await z(450);
-  if(S.size===antes)parado++; else {parado=0; antes=S.size;}}
-col(); return JSON.stringify([...S.values()]);})()"""
+// sobe ao topo e desce devagar: miniatura só ganha imagem perto da tela (álbum TMB de 81 mil px coletava 26 de centenas)
+if(!G.ini){G.ini=1;sc.forEach(e=>e.scrollTop=0);window.scrollTo(0,0);await z(1500);}
+const t0=Date.now();
+while(Date.now()-t0<25000&&G.parado<8){col();await z(350);col();sc.forEach(e=>e.scrollTop+=450);window.scrollBy(0,450);await z(450);
+  const fim=sc.every(e=>e.scrollTop+e.clientHeight>=e.scrollHeight-5);
+  if(S.size+V.size===G.antes&&fim)G.parado++;else{G.parado=0;G.antes=S.size+V.size;}}
+col();if(G.parado<8)return 'PARCIAL '+V.size;
+return JSON.stringify([...V.keys()].map(h=>[V.get(h),S.get(h)||'',h]));})()"""
 
 
 def kb(*args, timeout=180):
@@ -55,8 +61,14 @@ def coletar(link):
     arq = os.path.join(pasta, "gf_coletor.js")
     with open(arq, "w", encoding="utf-8") as f:
         f.write(COLETOR)
-    saida = kb("js", "@" + arq, timeout=300).strip().splitlines()
-    linha = next((x for x in reversed(saida) if x.startswith("[")), None)
+    kb("js", "window.__gf=null; 1", timeout=30)
+    linha = None
+    for _ in range(40):
+        saida = kb("js", "@" + arq, timeout=120).strip().splitlines()
+        linha = next((x for x in reversed(saida) if x.startswith("[")), None)
+        if linha:
+            break
+        print("  coletando:", (saida or ["?"])[-1], flush=True)
     if not linha:
         raise SystemExit("Coletor não devolveu itens: " + "\n".join(saida)[-400:])
     return json.loads(linha)
@@ -69,7 +81,7 @@ def livre(pasta):
 def baixar(itens, dest, reserva):
     os.makedirs(dest, exist_ok=True)
     ok = pulados = erros = 0
-    for i, (rot, base) in enumerate(itens, 1):
+    for i, (rot, base, *_) in enumerate(itens, 1):
         sufixo = "=dv" if rot.lower().startswith("v") else "=d"
         if not rot:  # álbum de 1 item (img sem rótulo): tenta vídeo; se não for, cai para foto
             try:
@@ -123,12 +135,21 @@ def main():
     ap.add_argument("link"); ap.add_argument("destino")
     ap.add_argument("--so-listar", action="store_true")
     ap.add_argument("--reserva-gb", type=float, default=2.0)
+    ap.add_argument("--de", default="", help="link ou ID da 1ª foto do trecho (inclusive), na ordem do álbum")
+    ap.add_argument("--ate", default="", help="link ou ID da última foto do trecho (inclusive)")
     a = ap.parse_args()
     itens = coletar(a.link)
-    v = sum(1 for r, _ in itens if r.lower().startswith("v"))
+    pid = lambda s: (re.search(r"/photo/([\w-]+)", s) or re.search(r"([\w-]{20,})", s)).group(1)
+    if a.de or a.ate:
+        hs = [pid(x[2]) if len(x) > 2 else "" for x in itens]
+        i0 = hs.index(pid(a.de)) if a.de else 0
+        i1 = hs.index(pid(a.ate)) if a.ate else len(itens) - 1
+        itens = itens[min(i0, i1):max(i0, i1) + 1]
+        print(f"trecho: itens {min(i0, i1) + 1} a {max(i0, i1) + 1}", flush=True)
+    v = sum(1 for r, *_ in itens if r.lower().startswith("v"))
     print(f"coletados {len(itens)} itens ({v} vídeos, {len(itens) - v} fotos)", flush=True)
     if a.so_listar:
-        for r, _ in itens:
+        for r, *_ in itens:
             print(" ", r)
         return 0
     return 1 if baixar(itens, a.destino, int(a.reserva_gb * 1e9)) else 0

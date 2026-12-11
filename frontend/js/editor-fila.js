@@ -30,16 +30,23 @@ function veFilaDriveCampo() {
         <button class="ve-btn ve-btn-sm" title="Não enviar" onclick="$ve('ve-drive-link').value=''; veFilaDriveLembrar()"><svg class="i"><use href="#i-x"/></svg></button></div>
         <small class="ve-drive-aviso" id="ve-drive-aviso"></small>`;
     campo.after(div);
-    let salvo = ''; try { salvo = localStorage.getItem('ve_drive_link') || ''; } catch (e) { /* sem armazenamento */ }
-    const inp = $ve('ve-drive-link'); inp.value = salvo;
+    const inp = $ve('ve-drive-link'); inp.value = veFilaDriveSalvo();
     inp.addEventListener('input', () => veFilaDriveLembrar());   // o 'input' do formulário leva o link ao item escolhido
     veFilaDriveConferir();
 }
 // Sem item escolhido, o link vale também para os que ESPERAM na fila com o link antigo do formulário: o render só começa
 // no ▶ e o link colado depois do Ctrl+M ficava fora do item (2026-10-15). Item com link próprio fica com o dele.
+// O link é POR PROJETO (chave = caminho do projeto salvo): projeto de outro cliente nunca herda a pasta do anterior,
+// e projeto sem caminho salvo fica sem link (2026-11-26: subia na pasta de outro cliente).
+const veFilaDriveChave = () => VE.projectPath ? 've_drive_link:' + String(VE.projectPath).toLowerCase() : null;
+function veFilaDriveSalvo() {
+    const k = veFilaDriveChave(); if (!k) return '';
+    try { return localStorage.getItem(k) || ''; } catch (e) { return ''; }
+}
 function veFilaDriveLembrar() {
     const novo = $ve('ve-drive-link').value.trim();
-    let ant = ''; try { ant = localStorage.getItem('ve_drive_link') || ''; localStorage.setItem('ve_drive_link', novo); } catch (e) { /* sem armazenamento */ }
+    const k = veFilaDriveChave();
+    let ant = ''; try { ant = (k && localStorage.getItem(k)) || ''; if (k) localStorage.setItem(k, novo); } catch (e) { /* sem armazenamento */ }
     if (VEFILA.sel == null && novo !== ant) {
         const esp = VEFILA.itens.filter(x => x.estado === 'espera' && (x.cfg.drive || '') === ant);
         esp.forEach(x => x.cfg.drive = novo);
@@ -675,6 +682,7 @@ function veFilaAbrir() { if (!VE.ready) return; if (!$ve('ve-export').hidden) re
         abrir();
         veFilaMontar();
         VEFILA.sel = null;
+        if ($ve('ve-drive-link')) { $ve('ve-drive-link').value = veFilaDriveSalvo(); veFilaDriveConferir(); }   // o link do PROJETO aberto
         veFilaRender();
     };
     const pe = veExportFoot;

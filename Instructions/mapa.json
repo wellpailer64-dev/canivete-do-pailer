@@ -44,6 +44,7 @@
     "editor-marcadores.js",
     "editor-medidor.js",
     "editor-mixer.js",
+    "editor-mogrt-export.js",
     "editor-mogrt.js",
     "editor-motion.js",
     "editor-ofx.js",
@@ -165,6 +166,7 @@
     "ve_ovt_render",
     "ve_psd_importar",
     "ve_mogrt_importar",
+    "ve_mogrt_exportar",
     "ve_c3d_inicio",
     "ve_c3d_lote",
     "ve_c3d_cancelar",
@@ -1458,6 +1460,10 @@
   },
   "ve_mogrt_importar": {
    "args": "path",
+   "modulos": []
+  },
+  "ve_mogrt_exportar": {
+   "args": "spec, saida=\"\"",
    "modulos": []
   },
   "ie_abrir": {
@@ -2956,7 +2962,7 @@
    "modulos": []
   },
   "compressor_video": {
-   "args": "folder_path, mode=\"copy\", gpu=\"cpu\", qualidade=\"equilibrada\"",
+   "args": "folder_path, mode=\"copy\", gpu=\"cpu\", qualidade=\"equilibrada\", destino=\"\", subpastas=False",
    "modulos": []
   },
   "compressor_video_file": {
@@ -3100,7 +3106,7 @@
    "modulos": []
   },
   "gdrive_dump": {
-   "args": "url, destino, perfil=\"rapida\"",
+   "args": "url, destino, perfil=\"rapida\", comprimir=False",
    "modulos": []
   },
   "check_update": {
@@ -3461,6 +3467,7 @@
   "tools/ponte_premiere.py": "Linha de comando da ponte com o Premiere (o código fica em Functions/ponte_premiere.py, que vai no executável)",
   "tools/porta_agente.py": "Porta CDP do KANIVETE aberto, lida do agente.json que o app grava ao abrir (main.py, _agente_registrar)",
   "tools/premiere_audio_dados.py": "Gera frontend/dados/premiere_audio.json: os efeitos de áudio do Premiere (catálogo lido pelo plugin Kanivete Ponte)",
+  "tools/premiere_dialogos.py": "Caixas de diálogo do Premiere (erro, aviso, confirmação): ler e clicar via UI Automation do Windows",
   "tools/ps_modelo_deg.py": "Gera no Photoshop camadas de preenchimento de DEGRADÊ (linear 3 cores 30°, radial com transparência): molde do GdFl",
   "tools/ps_modelo_forma.py": "Gera no Photoshop um PSD com camadas de forma (retângulo, elipse e um demarcador com furo): molde de vmsk/SoCo",
   "tools/ps_modelo_pre.py": "Gera no Photoshop camadas de preenchimento de cor sólida (sem seleção e com seleção → máscara): molde",
@@ -3588,11 +3595,13 @@
   "Functions/cor_icc.py": "Gestão de cor do Photo Kanivete: o app trabalha em sRGB; aqui entram e saem os outros espaços pelo perfil ICC",
   "Functions/drive_envio.py": "Envio automático de um arquivo pronto (render da fila) para uma pasta do Google Drive, com progresso",
   "Functions/drive_publico.py": "drive_publico.py — GDRIVE DUMPER sem login: pasta/arquivo do Google Drive compartilhado como \"qualquer pessoa com o link\"",
+  "Functions/dumper_compressao.py": "dumper_compressao.py — \"Comprimir ao baixar\" do GDRIVE DUMPER",
   "Functions/editor_imagem.py": "Editor de Imagem (frontend/js/imagem-*.js): abrir e salvar PSD/PSB e imagens comuns",
   "Functions/efeitos_pr.py": "Efeitos de áudio do Premiere no Kanivete (frontend/dados/premiere_audio.json, gerado por tools/premiere_audio_dados.py)",
   "Functions/emenda.py": "Corrigir um trecho de um vídeo já exportado sem exportar tudo de novo (GaIA 2026-10-14: foto do Jhordano preta em 6 s",
   "Functions/encoder_monitor.py": "Monitor do Kanivete Encoder: CPU, RAM e placa de vídeo (NVIDIA: uso, encoder, decoder, memória) em tempo real e o",
   "Functions/estabilizador.py": "estabilizador.py — Estabilizar do Vídeo Kanivete (o Warp Stabilizer do Premiere, mais leve e sem gelatina)",
+  "Functions/explorer_unico.py": "Abre uma pasta no Explorer SEM duplicar: se já há janela (ou aba) mostrando a pasta, traz ela para a frente",
   "Functions/export_placa.py": "Exportação na placa de vídeo (\"modo placa\", Kanivete Encoder rodada 3): a timeline inteira montada na GPU, como o",
   "Functions/faviconconverter.py": "faviconconverter.py",
   "Functions/fontes.py": "fontes.py — famílias de fonte instaladas no Windows e os estilos de cada uma (Light, Regular, Semibold,",
@@ -3622,6 +3631,7 @@
   "Functions/midia.py": "midia.py — utilidades compartilhadas de mídia (caminhos do app, ffmpeg/ffprobe, progresso)",
   "Functions/modelos_compartilhados.py": "Modelos compartilhados entre as instalações do app na mesma máquina (o .exe em dist/ e o app rodado pelo código)",
   "Functions/mogrt.py": "Importar MOGRT (Motion Graphics Template do Premiere) no Vídeo Kanivete como Comp editável",
+  "Functions/mogrt_export.py": "Exportar MOGRT (Motion Graphics Template) a partir de camadas do Vídeo Kanivete",
   "Functions/musicas.py": "musicas.py — Biblioteca de músicas do KANIVETE (fundo de vinhetas, AutoFrame, edição)",
   "Functions/ofx.py": "import ctypes as C",
   "Functions/omnivoice_runner.py": "Runner isolado para operacoes pesadas do OmniVoice",
@@ -3684,6 +3694,7 @@
   "teste_3d_modelos": "Teste dos modelos 3D baixados de banco na Cena 3D do Editor (app em --agente=9333):",
   "teste_3d_placas": "Camadas em profundidade na Cena 3D (editor-3d-placas.js + editor-3d-mexer.js), app em --agente=9333:",
   "teste_abas_projeto": "Abas de projeto no app de teste 9333, com vídeo e áudio reais; saídas no D",
+  "teste_abertura_agente": "Regressões de projeto errado e render inexistente; tudo isolado no D",
   "teste_atributos": "Remover atributos e ajuste em grupo (editor-atributos.js) — abre um app próprio (porta 9334, dados em",
   "teste_autozoom": "Autozoom (editor-autozoom.js + Functions/autozoom.py) no app de verdade: entrevista de 15 s, transcrição, gerar",
   "teste_barra": "Barra de tarefas contextual: alça move e lembra, Selecionar assunto / Remover fundo, × esconde só até o próximo clique",
@@ -3701,6 +3712,7 @@
   "teste_dissolver": "Filtro > Dissolver (Liquify) com mouse de verdade (app em --agente=9333; não mexa no mouse durante)",
   "teste_editar": "Editar › Atenuar, Colar especial (dentro/fora) e Localizar e substituir texto do Photo Kanivete (app em --agente=9333)",
   "teste_estab": "Estabilizador (editor-estab.js + Functions/estabilizador.py) no app de verdade: abre um trecho tremido real, aplica o",
+  "teste_estab_tripe": "Modo Tripé do estabilizador: vídeo sintético (parede texturizada com micro-trepidação de ±1,5 px e uma \"pessoa",
   "teste_export": "teste_export.py — Confere a exportação do editor contra a prévia, quadro a quadro, e reprova se divergir",
   "teste_fila": "Fila de render do Editor (editor-fila.js) — abre um app próprio (porta 9334, dados em D:/Kanivete/Testes/fila),",
   "teste_filtros": "Aplica cada filtro do menu Filtro (valores padrão) numa foto e mede; confere que mudou a imagem e não deu erro",
@@ -3728,6 +3740,7 @@
   "teste_ke_renomear": "Título editável da fila: cliques reais, cancelamento, redraw e nomes dos WAVs renderizados; só porta 9333",
   "teste_laco": "Laço: Shift soma, Alt subtrai, Shift+Alt cruza; o mesmo no magnético; Ctrl+clique na miniatura seleciona a camada",
   "teste_lc_hsl": "HSL secundário: seletividade, UI e prévia WebGL × render FFmpeg, sem acessar o app aberto",
+  "teste_lc_local": "Luz e Cor: Textura e Realces/Sombras locais — prévia WebGL × filtro real do ffmpeg, e comportamento (sem halo)",
   "teste_lobby_camadas": "Lobby do Photo/Vetor não cobre a janela Novo documento nem os menus (app 9333)",
   "teste_lux_casa": "Lux com casa própria: abre sem o Editor, desfaz sozinha, envia cópia para a timeline (app em --agente=9333)",
   "teste_mcp_video": "Regressão do MCP de vídeo (keyframes, easings, animações de clipe, sobreposições, revisão obrigatória)",
@@ -3735,13 +3748,17 @@
   "teste_mixer": "Mixer de trilhas de áudio (editor-mixer.js): Premiere → Kanivete → XML do Premiere e a conta do som na exportação",
   "teste_motion": "Motion do Editor Kanivete (editor-motion.js) com mouse de verdade: ferramenta Máscara (arrastar no monitor), Caneta",
   "teste_motion_html": "Motion em HTML → timeline nativa: monta cada cena de testes/motion_html no app (--agente=9333), exporta e compara",
+  "teste_photo_dois_agentes": "",
   "teste_pincel": "Pincel do Photo Kanivete: traço macio liso e pintura fluida em documento grande (app em --agente=9333)",
+  "teste_placa_blocos_margem": "Trecho pesado (várias camadas 4K) com a placa já meio ocupada: o bloco mínimo usa margem x1,8 em vez de",
   "teste_play": "teste_play.py — Mede o play do Pocket Editor no app de verdade (modo agente) e reprova se engasgar",
   "teste_ponte": "Teste da ponte Vetor <-> Photo (app em --agente=9333). Ponte Vetor ↔ Photo: objeto inteligente vetorial (ida, filtro inteligente, ampliar sem pixeliza",
   "teste_pranchetas": "Pranchetas do Vetor Kanivete como no Illustrator — app em --agente=9333",
   "teste_premiere": "Confere a importação de um projeto do Premiere (Functions/premiere.py) contra o próprio XML do .prproj",
   "teste_premiere_xml": "Teste da exportação para o Premiere (XML do Final Cut Pro 7): Functions/premiere_xml.py",
   "teste_previa_assinaturas": "Prévia guardada x o que muda a imagem: cada controle que altera o quadro precisa trocar as assinaturas da prévia",
+  "teste_prioridade_generativo": "ChatGPT antes do FLUX: contrato da CLI e fallback, sem rede nem projetos abertos",
+  "teste_proxy_corrompido": "Prévia leve (proxy) corrompida nunca chega ao monitor (tela preta de 02/12/2026: NVENC devolveu H.264",
   "teste_psd_deg_app": "Uso: py -3.13 testes/teste_psd_deg_app.py [--photoshop] (app em --agente=9333)",
   "teste_psd_forma": "Forma criada no Photo Kanivete → camada de forma EDITÁVEL no PSD (Functions/editor_imagem._forma_nova)",
   "teste_psd_pre": "Camada de preenchimento de cor sólida do Photo Kanivete → camada de preenchimento no PSD (editor_imagem._preenchimento)",
@@ -3756,6 +3773,7 @@
   "teste_respiros": "Cortar respiros (editor-respiros.js + Functions/respiros.py) e onda em alta resolução (ve_peaks_faixa) no app de verdade",
   "teste_roto": "Pincel Roto (editor-roto.js + Functions/pincel_roto.py) no app de verdade: vídeo de entrevista na V1, texto animado",
   "teste_roto_saude": "Pincel Roto enxuto (3 s em 720p): VEROTO_API.auto (Selecionar assunto + Freeze num comando) e o autorreparo da",
+  "teste_scopes": "Escopos do Vídeo: todos os modos desenham sem erro, estouro/preto contados, CIE e vetorscópio no lugar certo",
   "teste_scripts_globais": "Nomes globais repetidos entre os scripts da página (frontend/index.html)",
   "teste_seq_escala": "Configurações da sequência › \"Adaptar o conteúdo ao novo tamanho\": trocar o quadro (Full HD → 4K → Full HD, e de",
   "teste_sfx": "Gerador de efeitos sonoros (Functions/gerador_sfx.py): agendador DDIM igual ao do diffusers e uma geração curta",
@@ -3771,6 +3789,7 @@
   "teste_trilhas": "Faixas da timeline (editor-trilhas.js): adicionar, excluir, excluir vazias e Ctrl+Z (app JÁ aberto em --agente=9333)",
   "teste_vetor": "Teste do Vetor Kanivete pela API real (app em --agente=9333): monta um cartão de visita pelos comandos (window.VKN),",
   "teste_vetor_editor3d": "Teste da ponte Vetor → Editor (Cena 3D), app em --agente=9333: copo (girar) com rótulo coral, caixa (extrudar com",
-  "teste_vetor_paineis": "Painéis móveis do Vetor Kanivete (vetor-dock.js, o mecanismo do Photo) — app em --agente=9333, mouse de verdade"
+  "teste_vetor_paineis": "Painéis móveis do Vetor Kanivete (vetor-dock.js, o mecanismo do Photo) — app em --agente=9333, mouse de verdade",
+  "teste_vigia_piscadas": "Crescimento normal não reinicia a GPU; emergência mantém a proteção. Sem acessar processos do usuário"
  }
 }

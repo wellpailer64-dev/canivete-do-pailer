@@ -55,8 +55,7 @@ def _expr_escala(p, D, u):
         if p["mola"]:
             e = f"(1+2.70158*pow({x}-1,3)+1.70158*pow({x}-1,2))"
         else:
-            k = 1 + p["suav"] / 100 * 11
-            e = f"((1-pow(2,-{_fmt(k)}*{x}))/{_fmt(1 - 2 ** -k)})"
+            e = f"({x}*{x}*{x}*({x}*({x}*6-15)+10))"   # smootherstep: sai do zero devagar e chega ao alvo devagar
         entrada = f"(1+({_fmt(z - 1)})*{e})"
     else:
         entrada = _fmt(z)
@@ -78,8 +77,7 @@ def escala(p, D, u):
         if p["mola"]:
             e = 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2
         else:
-            k = 1 + p["suav"] / 100 * 11
-            e = (1 - 2 ** (-k * x)) / (1 - 2 ** -k)
+            e = x * x * x * (x * (x * 6 - 15) + 10)
         return 1 + (z - 1) * e
     if u > D - sai:
         y = min(1, max(0, (D - u) / sai)) if sai > 1e-4 else 1

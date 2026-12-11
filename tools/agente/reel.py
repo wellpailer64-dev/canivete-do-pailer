@@ -4,7 +4,10 @@
     py -3.13 tools/agente/reel.py abrir projeto.vknv
     py -3.13 tools/agente/reel.py montar roteiro.json
     py -3.13 tools/agente/reel.py conferir projeto.vknv
-    py -3.13 tools/agente/reel.py subir render.mp4 --pasta ID [--simular]
+    py -3.13 tools/agente/reel.py subir render.mp4 --pasta ID [--simular] [--substituir]
+    py -3.13 tools/agente/reel.py lixeira ID_DO_ARQUIVO [--restaurar]
+--substituir: depois do envio CONFIRMADO, manda para a lixeira do Drive (recuperável 30 dias) os arquivos de MESMO nome
+na mesma pasta. Apagar = drive.lixeira (precisa do controle total em Conexões; reel.py avisa se faltar).
 
 Abrir usa somente o app de teste (9333). Resumo lê o disco, sem abrir app.
 Logs completos ficam em D:/Kanivete/Testes/reel; o código de saída é preservado.
@@ -23,7 +26,7 @@ LOGS = Path('D:/Kanivete/Testes/reel')
 KANICODE = Path('D:/Kanivete/Plugins/kanicode')
 
 
-def subir(arquivo, pasta, simular=False):
+def subir(arquivo, pasta, simular=False, substituir=False):
     origem = Path(arquivo).expanduser().resolve()
     if not origem.is_file() or origem.stat().st_size == 0:
         raise ValueError('Informe um arquivo existente e não vazio.')
@@ -43,9 +46,24 @@ def subir(arquivo, pasta, simular=False):
             or str(resultado.get('size')) != str(tamanho)
             or (pasta != 'root' and pasta not in resultado.get('parents', []))):
         raise ValueError('Envio sem confirmação completa. Confira o destino antes de repetir.')
+    antigos = []
+    if substituir and pasta != 'root':
+        for it in drive.buscar(origem.name, pasta=pasta).get('arquivos', []):
+            if it.get('nome') == origem.name and it['id'] != resultado['id'] and not it.get('lixeira') and pasta in it.get('pais', []):
+                drive.lixeira(it['id']); antigos.append(it['id'])
     return {'estado': 'enviado', 'id': resultado['id'], 'nome': resultado['name'],
-            'bytes': tamanho, 'pasta': pasta,
+            'bytes': tamanho, 'pasta': pasta, 'antigos_na_lixeira': antigos,
             'link': 'https://drive.google.com/file/d/' + resultado['id'] + '/view'}
+
+
+def lixeira(id, restaurar=False):
+    sys.path.insert(0, str(KANICODE))
+    from google_drive import drive, FalhaDrive
+    try:
+        r = drive.lixeira(id, restaurar)
+    except FalhaDrive as erro:
+        raise ValueError(str(erro)) from None
+    return {'id': r['id'], 'nome': r.get('name'), 'na_lixeira': r.get('trashed')}
 
 
 def resumo(arquivo):
@@ -79,6 +97,9 @@ def main():
     envio.add_argument('arquivo')
     envio.add_argument('--pasta', required=True, help='ID da pasta de destino ou root.')
     envio.add_argument('--simular', action='store_true', help='Valida os argumentos sem acessar o Drive.')
+    envio.add_argument('--substituir', action='store_true', help='Após o envio confirmado, lixeira nos de mesmo nome na pasta.')
+    lx = sub.add_parser('lixeira', help='Manda um arquivo do Drive para a lixeira (ou restaura).')
+    lx.add_argument('id'); lx.add_argument('--restaurar', action='store_true')
     for acao in ('resumo', 'abrir', 'montar', 'conferir'):
         comando = sub.add_parser(acao)
         comando.add_argument('arquivo')
@@ -89,7 +110,10 @@ def main():
     args = parser.parse_args()
     try:
         if args.acao == 'subir':
-            print(json.dumps(subir(args.arquivo, args.pasta, args.simular), ensure_ascii=False))
+            print(json.dumps(subir(args.arquivo, args.pasta, args.simular, args.substituir), ensure_ascii=False))
+            return 0
+        if args.acao == 'lixeira':
+            print(json.dumps(lixeira(args.id, args.restaurar), ensure_ascii=False))
             return 0
         if args.acao == 'resumo':
             print(json.dumps(resumo(args.arquivo), ensure_ascii=False))

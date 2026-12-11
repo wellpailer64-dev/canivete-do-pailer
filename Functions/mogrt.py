@@ -117,7 +117,7 @@ def _quadros(prop, t0, comp_t, avisos, nome, multi=None):
     kf = list(prop.keyframes or [])
     if not kf:
         return {}
-    if prop.expression and getattr(prop, "expression_enabled", True):
+    if prop.expression and getattr(prop, "expression_enabled", True) and not _RE_SLIDER.search(prop.expression):
         avisos.append(f"{nome}: expressão em {prop.match_name} não entrou")
     out = {}
     vals = [list(k.value) if isinstance(k.value, (list, tuple)) else [k.value] for k in kf]
@@ -149,6 +149,56 @@ def _quadros(prop, t0, comp_t, avisos, nome, multi=None):
                 q["b"] = b
         lst.append(q)
     return {"_": lst}
+
+
+_RE_SLIDER = re.compile(r"effect\(\s*['\"]([^'\"]+)['\"]\s*\)\(\s*['\"]?(?:Slider|1)['\"]?\s*\)")
+
+
+def _expr_slider(l, pares, p, k):
+    """Expressões simples ligadas a um Slider Control da camada (padrão do nosso exportador e de muito template):
+    escala `value * s/100`, deslocamento `value + s`, opacidade `value * s/100`. Aplica o valor atual do slider e
+    marca o slider como consumido (l._kv_fx_ok) para não virar aviso de efeito."""
+    sliders = {}
+    for e in (l.effects or []):
+        if getattr(e, "match_name", "") == "ADBE Slider Control":
+            try:
+                sliders[e.name] = float(e.property("ADBE Slider Control-0001").value)
+            except (AttributeError, KeyError, ValueError, TypeError):
+                pass
+    if not sliders:
+        return
+    usados = set(getattr(l, "_kv_fx_ok", set()))
+    for ch, pr in pares:
+        if pr is None or not pr.expression or not getattr(pr, "expression_enabled", True):
+            continue
+        m = _RE_SLIDER.search(pr.expression)
+        if not m or m.group(1) not in sliders:
+            continue
+        s = sliders[m.group(1)]
+        mult = "/ 100" in pr.expression and "*" in pr.expression
+        if ch == "sc":
+            f = s / 100
+            p["sc"] = _r(p.get("sc", 100) * f)
+            for c in ("sc",):
+                if k.get(c):
+                    k[c] = [{**a, "v": _r(a["v"] * f)} for a in k[c]]
+        elif ch in ("x", "y"):
+            p[ch] = _r(p.get(ch, 0) * (s / 100) if mult else p.get(ch, 0) + s)
+            if k.get(ch):
+                k[ch] = [{**a, "v": _r(a["v"] * (s / 100) if mult else a["v"] + s)} for a in k[ch]]
+        else:
+            p[ch] = _r(p.get(ch, 0) * (s / 100) if mult else p.get(ch, 0) + s)
+            if k.get(ch):
+                k[ch] = [{**a, "v": _r(a["v"] * (s / 100) if mult else a["v"] + s)} for a in k[ch]]
+        try:
+            pr._kv_expr_ok = True
+        except AttributeError:
+            pass
+        usados.add(m.group(1))
+    try:
+        l._kv_fx_ok = usados
+    except AttributeError:
+        pass
 
 
 def _transform(l, t0, comp_t, avisos):
@@ -208,7 +258,10 @@ def _transform(l, t0, comp_t, avisos):
         q = _quadros(op, t0, comp_t, avisos, l.name)
         if q:
             k["op"] = q["_"]
+    _expr_slider(l, (("sc", esc), ("x", prop("ADBE Position_0")), ("y", prop("ADBE Position_1")), ("rot", rot), ("op", op)), p, k)
     for pr in (anc, pos, esc, rot, op):
+        if pr is not None and getattr(pr, "_kv_expr_ok", False):
+            continue
         if pr is not None and pr.expression and getattr(pr, "expression_enabled", True) and not pr.keyframes:
             avisos.append(f"{l.name}: expressão em {pr.match_name} não entrou")
     return p, k
@@ -256,6 +309,48 @@ def _arquivo(src, pasta_ae):
     return f if f and os.path.isfile(f) else None
 
 
+def _forma(l, t0, comp_t, avisos, nome):
+    """Camada de forma simples (retângulo/elipse + preenchimento/contorno) → (fm, k, deslocamento) ou None.
+    Formas de vários grupos, caminhos e polígonos ainda não entram."""
+    try:
+        raiz = l.property("ADBE Root Vectors Group")
+        grupos = [g for g in raiz.properties if g.match_name == "ADBE Vector Group"]
+    except (AttributeError, KeyError, ValueError, IndexError):
+        return None
+    if not grupos:
+        return None
+    if len(grupos) > 1:
+        avisos.append(f"{nome}: só o 1º grupo da forma entrou")
+    cont = grupos[0].property("ADBE Vectors Group")
+    mn = {e.match_name: e for e in cont.properties}
+    geo = mn.get("ADBE Vector Shape - Rect") or mn.get("ADBE Vector Shape - Ellipse")
+    if geo is None:
+        avisos.append(f"{nome}: forma que não é retângulo/elipse não entrou")
+        return None
+    elipse = geo.match_name.endswith("Ellipse")
+    tam = geo.property("ADBE Vector Ellipse Size" if elipse else "ADBE Vector Rect Size")
+    pos = geo.property("ADBE Vector Ellipse Position" if elipse else "ADBE Vector Rect Position")
+    w, h = [float(x) for x in tam.value][:2]
+    cx, cy = [float(x) for x in pos.value][:2]
+    fm = {"t": "eli" if elipse else "ret", "w": _r(w), "h": _r(h), "cor": "#ffffff", "pOn": False, "cOn": False,
+          "cCor": "#000000", "cLarg": 0, "raio": None}
+    if not elipse:
+        rd = geo.property("ADBE Vector Rect Roundness")
+        if rd is not None and float(rd.value or 0) > 0:
+            fm["raio"] = _r(rd.value)
+    fill = mn.get("ADBE Vector Graphic - Fill")
+    if fill is not None:
+        fm["pOn"], fm["cor"] = True, _hex(fill.property("ADBE Vector Fill Color").value)
+    st = mn.get("ADBE Vector Graphic - Stroke")
+    if st is not None:
+        fm["cOn"], fm["cCor"] = True, _hex(st.property("ADBE Vector Stroke Color").value)
+        fm["cLarg"] = _r(st.property("ADBE Vector Stroke Width").value)
+    k = {}
+    if tam.keyframes:
+        k.update(_quadros(tam, t0, comp_t, avisos, nome, ["fm.w", "fm.h"]))
+    return fm, k, (cx, cy)
+
+
 def _camadas(comp, pasta_ae, avisos, comps):
     """Camadas de uma composição (de BAIXO para cima, como as trilhas)."""
     out = []
@@ -268,9 +363,12 @@ def _camadas(comp, pasta_ae, avisos, comps):
             avisos.append(f"{comp.name} › {l.name}: câmera/luz do After não entrou")
             continue
         if cls == "ShapeLayer":
-            avisos.append(f"{comp.name} › {l.name}: camada de forma não entrou (próxima etapa)")
-            continue
-        if l.text is not None:
+            fo = _forma(l, float(l.start_time), (lambda t: t), avisos, f"{comp.name} › {l.name}")
+            if fo is None:
+                avisos.append(f"{comp.name} › {l.name}: camada de forma não entrou")
+                continue
+            tipo, extra["forma"], extra["_fk"], extra["_fc"] = "forma", fo[0], fo[1], fo[2]
+        elif l.text is not None:
             tipo, extra["texto"] = "texto", _texto(l, avisos)
         elif getattr(l, "null_layer", False):
             tipo = "nulo"
@@ -302,13 +400,26 @@ def _camadas(comp, pasta_ae, avisos, comps):
         # tempo da fonte = (t − start)·velocidade; o editor guarda quadros-chave no tempo da fonte
         comp_t = (lambda t: t)
         p, k = _transform(l, start, comp_t, avisos)
+        if tipo == "forma":
+            fk, fc = extra.pop("_fk"), extra.pop("_fc")
+            k.update(fk)
+            # o editor centra a forma no ponto Posição; no After vale o centro da forma na camada menos a âncora
+            fm = extra["forma"]
+            ax, ay = p.pop("ax", 0.0), p.pop("ay", 0.0)
+            if (abs(fc[0] - ax) > 1e-3 or abs(fc[1] - ay) > 1e-3):
+                if k.get("x") or k.get("y") or k.get("sc") or p.get("rot"):
+                    avisos.append(f"{comp.name} › {l.name}: forma fora da âncora e animada ficou aproximada")
+                sc = (p.get("sc", 100) or 100) / 100
+                p["x"] = _r(p.get("x", 0) + (fc[0] - ax) * sc * p.get("sx", 1))
+                p["y"] = _r(p.get("y", 0) + (fc[1] - ay) * sc * p.get("sy", 1))
         if abs(stretch - 1) > 1e-6:
             k = {ch: [{**q, "t": _r(q["t"] / stretch)} for q in lst] for ch, lst in k.items()}
         if l.three_d_layer:
             avisos.append(f"{comp.name} › {l.name}: camada 3D entrou plana")
         if len(l.masks or []):
             avisos.append(f"{comp.name} › {l.name}: {len(l.masks)} máscara(s) não entraram (próxima etapa)")
-        fx = [getattr(e, "name", None) or e.match_name for e in (l.effects or [])]
+        fx = [getattr(e, "name", None) or e.match_name for e in (l.effects or [])
+              if getattr(e, "name", None) not in getattr(l, "_kv_fx_ok", ())]
         if fx:
             avisos.append(f"{comp.name} › {l.name}: efeitos não entraram: {', '.join(fx)}")
         bm = _BM.get(_int(l.blending_mode))
@@ -376,6 +487,8 @@ def _controles(defin, app_proj, comps_por_id):
         if a.get("comp") is not None and a.get("camada") is not None:
             alvo = {"comp": a["comp"], "uid": f"ae{a['comp']}_{a['camada']}", "prop": props.get(a.get("prop"), a.get("prop"))}
         v = cc.get("value")
+        if cc.get("type") == 4 and isinstance(v, (list, tuple)) and len(v) >= 3:
+            v = _hex(v)
         if isinstance(v, dict) and "strDB" in v:
             v = _loc(v).replace("\x03", "\n").replace("\r", "\n")
         item = {"id": cc.get("id"), "nome": _nome(_loc(cc.get("uiName", {}))), "tipo": tipos.get(cc.get("type"), str(cc.get("type"))),

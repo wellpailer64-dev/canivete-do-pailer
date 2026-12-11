@@ -313,7 +313,7 @@ function veMixSlot(sl, k, i) {
     const fx = (VE_TRK.a[k] || {}).fx || [];
     if (fx[i]) { veMixEditor(sl, k, i); return; }
     const cats = VE_MIX_CATS.map(() => []);
-    Object.entries(VE_AFX).forEach(([t, d]) => { if (t !== 'antinoise' && t !== 'trk' && t !== 'vst3') cats[veMixCatDe(d)].push([t, d]); });
+    Object.entries(VE_AFX).forEach(([t, d]) => { if (t !== 'trk' && t !== 'vst3') cats[veMixCatDe(d)].push([t, d]); });
     // plugins VST3 instalados (editor-plugins.js): uma categoria a mais, no fim
     if (typeof VEPLG !== 'undefined' && VEPLG.lista == null) vePlgProcurar(false);
     const plgs = typeof VEPLG !== 'undefined' && VEPLG.lista ? VEPLG.lista.map((p, j) => [p, j]).filter(([p]) => vePlgAtivo(p)) : [];

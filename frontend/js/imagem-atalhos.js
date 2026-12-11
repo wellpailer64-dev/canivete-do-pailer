@@ -985,19 +985,37 @@ function ieGenCasarCor(g, orig, a) {
     ieCtx(g).putImageData(G, 0, 0);
 }
 // alfa: recorte final (canvas do documento) quando difere da máscara — a expansão usa um degradê na costura
+// pouca memória na placa (navegador e outros programas ocupam VRAM): repete em resolução menor antes de desistir
 async function ieGerarArea(doc, R, area, prompt, semente = -1, refR = R, alfa = null, forca = 1, imagem = null) {
-    const api = ieApi();
+    IE._genErro = '';
+    const remoto = await ieGerarArea1(doc, R, area, prompt, semente, refR, alfa, forca, imagem, 2e6, 'chatgpt');
+    if (remoto || /cancel/i.test(IE._genErro || '')) return remoto;
+    console.warn('ChatGPT falhou:', IE._genErro);
+    ieToast(ieT('ChatGPT indisponível ou sem imagem válida: usando o gerador local...') + ' ' + String(IE._genErro || '').slice(-120));
     if (!(await ieGeradorPronto('klein'))) return null;
+    for (const mp of [0.85e6, 0.5e6, 0.3e6]) {
+        IE._genErro = '';
+        const g = await ieGerarArea1(doc, R, area, prompt, semente, refR, alfa, forca, imagem, mp);
+        if (g || !/no results|memory|alloc/i.test(IE._genErro || '')) return g;
+        ieToast(ieT('Pouca memória na placa: tentando em resolução menor...'));
+    }
+    return null;
+}
+async function ieGerarArea1(doc, R, area, prompt, semente, refR, alfa, forca, imagem, mp, motor = 'klein') {
+    const api = ieApi();
     if (!imagem) ieCompor(doc, ieRDoc(doc));
     const composicao = imagem || doc.comp;
-    const [gw, gh] = ieGenTamanho(R.w, R.h);
+    const [gw, gh] = ieGenTamanho(R.w, R.h, mp);
     // contexto: a composição de R; transparente (tela nova da expansão) vira a cor média, para a referência não ter buraco
     const ctx = ieCanvas(R.w, R.h), cx = ieCtx(ctx);
     cx.drawImage(composicao, -R.x, -R.y);
     const pequeno = ieCanvas(1, 1), px = ieCtx(pequeno); px.drawImage(ctx, 0, 0, 1, 1);
     const m1 = px.getImageData(0, 0, 1, 1).data, a1 = m1[3] / 255 || 1;
+    // foto recortada (fundo transparente): o vazio vira verde-croma, o modelo o mantém liso e depois é recortado de volta
+    const chroma = ieGenTemTransparencia(composicao, refR);
+    if (chroma) prompt += ', the background and any empty area is a flat solid pure green #00FF00 screen, no shadows, no floor, only the person continues';
     const init = ieCanvas(gw, gh), ix = ieCtx(init);
-    ix.fillStyle = `rgb(${Math.round(m1[0] / a1)},${Math.round(m1[1] / a1)},${Math.round(m1[2] / a1)})`; ix.fillRect(0, 0, gw, gh);
+    ix.fillStyle = chroma ? '#00ff00' : `rgb(${Math.round(m1[0] / a1)},${Math.round(m1[1] / a1)},${Math.round(m1[2] / a1)})`; ix.fillRect(0, 0, gw, gh);
     ix.imageSmoothingQuality = 'high'; ix.drawImage(ctx, 0, 0, gw, gh);
     // máscara (branco = gerar), um pouco folgada para costurar
     const msk = ieCanvas(gw, gh), mx = ieCtx(msk);
@@ -1008,8 +1026,11 @@ async function ieGerarArea(doc, R, area, prompt, semente = -1, refR = R, alfa = 
     // referência pequena (~0,25 MP): só passa estilo/cores; do tamanho da geração ela dobrava a memória e falhava
     const kr = Math.min(1, Math.sqrt(0.25e6 / (refR.w * refR.h))), ref = ieCanvas(Math.max(64, Math.round(refR.w * kr / 16) * 16), Math.max(64, Math.round(refR.h * kr / 16) * 16));
     ieCtx(ref).drawImage(composicao, refR.x, refR.y, refR.w, refR.h, 0, 0, ref.width, ref.height);
-    const r = await (async () => { try { return await api.ie_gerar({ prompt, largura: gw, altura: gh, semente, refs: [ref.toDataURL('image/png')], init: initPng, mascara: msk.toDataURL('image/png'), forca, motor: 'klein' }); } finally { ieGerLimparBarra?.(); } })();
+    const r = await (async () => { try { return await api.ie_gerar({ prompt, largura: gw, altura: gh, semente, refs: [ref.toDataURL('image/png')], init: initPng, mascara: msk.toDataURL('image/png'), forca, motor }); } catch (e) { return { success: false, error: String(e) }; } finally { ieGerLimparBarra?.(); } })();
     if (!r || !r.success) {
+        IE._genErro = (r && r.error) || '';
+        if (motor === 'chatgpt') return null;
+        if (/no results|memory|alloc/i.test(IE._genErro) && mp > 0.3e6) return null;   // quem chamou repete menor
         if (r && /cancel/i.test(r.error || '')) ieToast(ieT('Geração cancelada'));
         else ieToast(`${ieT('Não gerou')}: ${(r && r.error) || ''}`);
         return null;
@@ -1018,6 +1039,7 @@ async function ieGerarArea(doc, R, area, prompt, semente = -1, refR = R, alfa = 
     // de volta ao tamanho de R, só dentro da área (borda suave)
     const c = ieCanvas(R.w, R.h), x = ieCtx(c);
     x.imageSmoothingQuality = 'high'; x.drawImage(out, 0, 0, R.w, R.h);
+    if (chroma) ieGenTirarCroma(c);
     const a = alfa ? (() => { const c2 = ieCanvas(R.w, R.h); ieCtx(c2).drawImage(alfa, -R.x, -R.y); return c2; })() : ieGenBorrar(area, R, 3);
     if (!alfa) {   // suaviza por dentro: o blur não pode revelar geração fora da seleção, nem nos vãos
         const ax = ieCtx(a);
@@ -1027,6 +1049,24 @@ async function ieGerarArea(doc, R, area, prompt, semente = -1, refR = R, alfa = 
     ieGenCasarCor(c, ctx, a);
     x.globalCompositeOperation = 'destination-in'; x.drawImage(a, 0, 0);
     return { c, semente: r.semente };
+}
+// mais de 4% do trecho da foto transparente = recorte sobre fundo vazio
+function ieGenTemTransparencia(comp, r) {
+    const p = ieCanvas(48, 48), x = ieCtx(p);
+    x.drawImage(comp, r.x, r.y, r.w, r.h, 0, 0, 48, 48);
+    const d = x.getImageData(0, 0, 48, 48).data; let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++;
+    return n > 48 * 48 * 0.04;
+}
+// verde puro vira transparente (com borda suave) e o verde que sobrou nas bordas é neutralizado
+function ieGenTirarCroma(c) {
+    const w = c.width, h = c.height, I = ieCtx(c).getImageData(0, 0, w, h), d = I.data;
+    for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2], dist = Math.hypot(r, 255 - g, b);
+        const a = Math.max(0, Math.min(1, (dist - 70) / 110));
+        if (a < 1) { d[i + 3] = Math.round(d[i + 3] * a); const m = Math.max(r, b); if (g > m) d[i + 1] = m; }
+    }
+    ieCtx(c).putImageData(I, 0, 0);
 }
 function ieGenCamada(doc, g, info, nome) {
     const L = ieNovaCamada(doc, { nome: ieNomeLivre(doc, ieT(nome)), c: g.c, x: info.R.x, y: info.R.y, sujoPx: true });
@@ -1063,7 +1103,6 @@ async function ieExpansaoGenerativa(doc, { formato = 'story', largura, altura, m
     if (caixa) { W = Math.round(caixa.w); H = Math.round(caixa.h); }
     if (![W, H, caixa?.x || 0, caixa?.y || 0].every(Number.isFinite) || W < 1 || H < 1 || W > 8000 || H > 8000) { ieToast(ieT('Tamanho de expansão inválido (máximo 8000 px)')); return false; }
     if (W === W0 && H === H0 && (!caixa || (!caixa.x && !caixa.y))) { ieToast(ieT('O documento já tem esse formato: nada para expandir')); return false; }
-    if (!(await ieGeradorPronto('klein'))) return false;
     const fx = ancora.includes('l') ? 0 : ancora.includes('r') ? 1 : 0.5, fy = ancora.includes('t') ? 0 : ancora.includes('b') ? 1 : 0.5;
     const ox = caixa ? -Math.round(caixa.x) : Math.round((W - W0) * fx), oy = caixa ? -Math.round(caixa.y) : Math.round((H - H0) * fy);
     if (!ieRInter({ x: ox, y: oy, w: W0, h: H0 }, { x: 0, y: 0, w: W, h: H })) { ieToast(ieT('Mantenha parte da foto dentro do corte para expandir')); return false; }
@@ -1124,7 +1163,7 @@ async function iePreenchimentoGenerativoDialogo(doc) {
     const v = await ieDialogo({
         titulo: 'Preenchimento generativo', ok: 'Gerar',
         campos: [{ id: 'prompt', rotulo: 'O que gerar na seleção', tipo: 'area', linhas: 3, dica: 'ex.: um balão de ar quente; vazio = tirar o que está lá (espinha, mancha, fio: deixe vazio)', valor: IE._genPrompt || '' },
-            { id: 'n', tipo: 'nota', rotulo: 'IA no próprio computador (FLUX.2 klein), ~40 s. Depois: "Gerar outra" no painel Propriedades.' }],
+            { id: 'n', tipo: 'nota', rotulo: 'Tenta pelo ChatGPT conectado no KaniBrowser. Se não gerar, usa o FLUX.2 klein local. Depois: "Gerar outra" no painel Propriedades.' }],
     });
     if (!v) return;
     IE._genPrompt = v.prompt;
@@ -1141,7 +1180,7 @@ async function ieExpansaoGenerativaDialogo(doc) {
             { id: 'altura', rotulo: 'Altura (px)', tipo: 'numero', min: 1, max: 8000, valor: doc.h },
             { id: 'ancora', rotulo: 'A foto fica', tipo: 'select', valor: 'c', opcoes: [['c', 'No centro'], ['t', 'Em cima'], ['b', 'Embaixo'], ['l', 'À esquerda'], ['r', 'À direita']] },
             { id: 'prompt', rotulo: 'Descrever o que aparece (opcional)', tipo: 'texto', valor: '' },
-            { id: 'n', tipo: 'nota', rotulo: 'A tela cresce e a IA (FLUX.2 klein, no computador) completa o que falta, ~40 s.' }],
+            { id: 'n', tipo: 'nota', rotulo: 'A tela cresce e o ChatGPT conectado no KaniBrowser completa o que falta. Se não gerar, usa o FLUX.2 klein local.' }],
     });
     if (v) await ieExpansaoGenerativa(doc, v);
 }

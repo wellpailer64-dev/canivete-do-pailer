@@ -54,6 +54,8 @@ const VE_OVT = {
     shake: { nome: 'Tremor', tag: 'Shake', params: [{ k: 'amt', nome: 'Força', min: 0, max: 100, step: 1, def: 60, un: '%' }, veOvtMb(60)] },
     blurx: { nome: 'Desfoque', tag: 'Blur', params: [{ k: 'amt', nome: 'Desfoque', min: 0, max: 100, step: 1, def: 60, un: '%' }] },
     flash: { nome: 'Flash', tag: 'Flash', params: [{ k: 'amt', nome: 'Intensidade', min: 0, max: 100, step: 1, def: 100, un: '%' }, { k: 'cor', nome: 'Cor', tipo: 'cor', def: '#ffffff', gotas: false }] },
+    fadeblack: { nome: 'Fade para preto', tag: 'Dip to Black', params: [{ k: 'amt', nome: 'Intensidade', min: 0, max: 100, step: 1, def: 100, un: '%' }] },
+    fadewhite: { nome: 'Fade para branco', tag: 'Dip to White', params: [{ k: 'amt', nome: 'Intensidade', min: 0, max: 100, step: 1, def: 100, un: '%' }] },
     flare: { nome: 'Lens flare', tag: 'Lens Flare', params: [{ k: 'amt', nome: 'Brilho', min: 0, max: 200, step: 1, def: 100, un: '%' }, { k: 'ang', nome: 'Direção', min: 0, max: 360, step: 5, def: 0, un: '°' }, { k: 'cor', nome: 'Cor', tipo: 'cor', def: '#ffb060', gotas: false }] },
     leak: { nome: 'Vazamento de luz', tag: 'Light Leak', params: [{ k: 'amt', nome: 'Brilho', min: 0, max: 200, step: 1, def: 100, un: '%' }, { k: 'cor', nome: 'Cor 1', tipo: 'cor', def: '#ff6a20', gotas: false }, { k: 'cor2', nome: 'Cor 2', tipo: 'cor', def: '#ffc860', gotas: false }] },
 };
@@ -141,6 +143,10 @@ function veOvtParams(t, v, u, uc, dur, fps, W, H) {
     } else if (t === 'flash') {
         p.g2[1] = num('amt', 0, 100, 100) / 100 * veOvtPicoFlash(T);
         p.flashC = veOvtHex(v && v.cor, '#ffffff');
+    } else if (t === 'fadeblack' || t === 'fadewhite') {
+        // mergulho na cor: chega a 100% no corte (com um respiro cheio) e volta; mistura direta, não Tela
+        p.fl[3] = num('amt', 0, 100, 100) / 100 * Math.min(1, veOvtPico(T) * 1.3);
+        p.flashC = t === 'fadeblack' ? [0, 0, 0] : [1, 1, 1];
     } else if (t === 'flare') {
         const a = num('amt', 0, 200, 100) / 100, ang = rad(num('ang', 0, 360, 0)), pos = (-1.1 + 2.2 * T) * 0.9;
         p.g2[2] = a * (0.25 + 0.75 * veOvtPico(T)) * Math.min(1, Math.sin(Math.PI * T) * 3);
@@ -201,6 +207,7 @@ void main() {
     }
     vec3 c = acc / float(uK);
     if (uG2.y > 0.0) c = 1.0 - (1.0 - c) * (1.0 - uG2.y * uFlashC);
+    if (uFl.w > 0.0) c = mix(c, uFlashC, uFl.w);
     if (uG2.z > 0.0 || uFl.z > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(flare(n0), 0.0, 1.0));
     if (uG2.w > 0.0 || uLk2.y > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(leak(n0), 0.0, 1.0));
     gl_FragColor = vec4(c, 1.0);

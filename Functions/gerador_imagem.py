@@ -57,6 +57,9 @@ LADO_MAX = 2048
 
 _baixando = threading.Lock()
 _srv_lock = threading.Lock()
+# a consulta de memória livre do Vulkan devolve lixo em algumas placas ("reported free 1.7e13 MB" -> "available 0 MB" e a geração
+# falha sem memória, 2026-12-03); um teto explícito em GiB faz o gerenciador usar o orçamento em vez da leitura da placa
+MAX_VRAM_GIB = os.environ.get("KANIVETE_GER_VRAM", "6")
 _gerando = threading.Lock()
 _srv = {"proc": None, "porta": 0, "uso": 0.0, "log": [], "passo": None, "motor": None, "modelo": None}
 _estado_dl = {"pct": 0, "msg": ""}
@@ -269,7 +272,7 @@ def _subir(on_progress, modelo=None):
         # --offload-to-cpu: pesos na RAM, cada parte (leitor do prompt, transformer, VAE) sobe à placa só na sua etapa
         args = [_bin(_motor()), "--listen-port", str(_srv["porta"]),
                 "--diffusion-model", _modelo(M[0][0]), "--llm", _modelo(M[1][0]), "--vae", _modelo(M[2][0]),
-                "--offload-to-cpu", "--fa", "--vae-tiling", "--steps", str(MOTORES[m]["passos"]), "--cfg-scale", str(MOTORES[m]["cfg"])]
+                "--offload-to-cpu", "--max-vram", MAX_VRAM_GIB, "--fa", "--vae-tiling", "--steps", str(MOTORES[m]["passos"]), "--cfg-scale", str(MOTORES[m]["cfg"])]
         proc = subprocess.Popen(args, cwd=os.path.dirname(args[0]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
         _srv["proc"] = proc
@@ -338,9 +341,66 @@ def gerar(spec, on_progress=lambda d: None):
     if not _gerando.acquire(blocking=False):
         return {"success": False, "error": "Já existe uma geração em andamento. Aguarde ou cancele antes de gerar outra."}
     try:
+        if spec.get("motor") == "chatgpt":
+            return _gerar_chatgpt(spec, on_progress)
         return _gerar(spec, on_progress)
     finally:
         _gerando.release()
+
+
+def _gerar_chatgpt(spec, on_progress):
+    """Reutiliza a CLI do KaniBrowser; só aceita uma imagem gerada e na proporção pedida."""
+    import io
+    import tempfile
+    from PIL import Image
+    cli = os.path.join(os.path.splitdrive(os.path.abspath(__file__))[0] + os.sep,
+                       "Kanivete", "Plugins", "kanibrowser", "kb.py")
+    if not os.path.isfile(cli):
+        return {"success": False, "error": "KaniBrowser não instalado."}
+    os.makedirs(_cache_dir(), exist_ok=True)
+    try:
+        with tempfile.TemporaryDirectory(prefix="chatgpt_", dir=_cache_dir()) as tmp:
+            anexos = []
+            for nome, dado in [("imagem", spec.get("init")), ("mascara", spec.get("mascara"))]:
+                if dado:
+                    caminho = os.path.join(tmp, nome + ".png")
+                    with Image.open(io.BytesIO(base64.b64decode(_b64_de(dado)))) as im:
+                        im.save(caminho)
+                    anexos.append(caminho)
+            w, h = int(spec["largura"]), int(spec["altura"])
+            pedido = (f"Generate an edited image, canvas {w}x{h}, same aspect ratio. "
+                      "Image 1 is the canvas to complete. Image 2 is a mask: WHITE means generate, BLACK means preserve. "
+                      "Return the entire completed canvas, not just the masked area. Keep the original framing, "
+                      "positions, identity, lighting and scale exactly. Do not add text or a border. "
+                      "Extend the scene naturally into the white mask, seamlessly. Request: " + str(spec.get("prompt", "")))
+            comando = ["py", "-3.13", cli, "--onde", "kanicode", "--sessao", "photo-generativo",
+                       "--sem-foto", "chatgpt", pedido, "--pasta", tmp, "--nome", ";".join(anexos), "--prazo", "240"]
+            on_progress({"msg": "Gerando pelo ChatGPT..."})
+            r = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=330, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if r.returncode:
+                raise RuntimeError((r.stderr or r.stdout)[-600:])
+            caminhos = [l.partition("imagem:")[2].strip() for l in r.stdout.splitlines() if l.startswith("imagem:")]
+            if not caminhos:
+                raise RuntimeError("ChatGPT não devolveu uma imagem gerada.")
+            with Image.open(caminhos[-1]) as im:
+                im.load()
+                if min(im.size) < 128 or abs((im.width / im.height) / (w / h) - 1) > 0.04:
+                    raise RuntimeError("A imagem do ChatGPT não manteve a proporção do documento.")
+                saida = os.path.join(_cache_dir(), "chatgpt_" + str(time.time_ns()) + ".png")
+                im.convert("RGBA").save(saida)
+            return {"success": True, "path": saida, "semente": -1, "motor": "chatgpt"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+    finally:
+        # Libera apenas as abas emprestadas/criadas por esta operação.
+        try:
+            subprocess.run(["py", "-3.13", cli, "--onde", "kanicode", "--sessao", "photo-generativo",
+                            "--sem-foto", "tutoria", "concluir"], capture_output=True, timeout=15,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception:
+            pass
 
 
 def _gerar(spec, on_progress=lambda d: None):

@@ -206,6 +206,20 @@ def memoria_em_uso():
         return 0
 
 
+def quem_usa_placa(n=4):
+    """Os programas que mais ocupam a memória da placa agora ("KaniCode 2,6 GB, dwm 2,0 GB"): a mensagem de recusa diz
+    o que fechar em vez de só "feche o que usa a placa". Vazio se não der para ler."""
+    try:
+        ps = (r"(Get-Counter '\GPU Process Memory(*)\Dedicated Usage').CounterSamples | ?{$_.CookedValue -gt 150MB -and "
+              r"$_.CookedValue -lt 16GB} | sort CookedValue -desc | select -first %d | %%{ if($_.InstanceName -match 'pid_(\d+)')"
+              r"{ $n=(Get-Process -Id $Matches[1] -EA 0).ProcessName; '{0} {1:N1} GB' -f $n,($_.CookedValue/1GB) } }" % n)
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=20,
+                           creationflags=vc._creationflags())
+        return ", ".join(x.strip() for x in r.stdout.splitlines() if x.strip())
+    except Exception:
+        return ""
+
+
 def preparar_placa(prog=None):
     """Solta recursos do próprio app antes do render, sem importar motores de IA nem fechar outros programas."""
     import gc
@@ -249,6 +263,13 @@ def liberar_placa(cabe, prog=None, espera=15.0):
             getattr(__import__(f"Functions.{mod}", fromlist=[fn]), fn)()
         except Exception:
             pass
+    try:   # motor da Kani (llama-server) aberto por outro programa, ex.: KaniCode: ocioso, volta sozinho quando for usado
+        import psutil
+        for pr in psutil.process_iter(["name", "cmdline"]):
+            if (pr.info["name"] or "").lower() == "llama-server.exe" and "kani" in " ".join(pr.info["cmdline"] or []).lower():
+                pr.terminate()
+    except Exception:
+        pass
     fim = time.time() + espera
     while time.time() < fim:
         time.sleep(1.0)
@@ -257,12 +278,12 @@ def liberar_placa(cabe, prog=None, espera=15.0):
     return cabe()
 
 
-def cabe_na_placa(segmentos, lay, path):
+def cabe_na_placa(segmentos, lay, path, fator=2.6):
     """A exportação cabe na memória livre? Estimativa × 2,6 (medido 2026-10-08: 2,0 → 3,8 GB e, com as cópias Full HD
     automáticas, 2,3 → 5,6 GB além do que já estava ocupado — a fila adiantada de quadros cresce durante o export) + o
     que já está em uso ≤ 92% da placa. Sem caber: vai direto pela CPU em vez de estourar no meio e recomeçar (com ×2, o
     app ocupando ~2 GB passou na conferência e estourou em 21%, perdendo ~90 s)."""
-    return memoria_estimada(segmentos, lay, path) * 2.6 + memoria_em_uso() <= 0.92 * memoria_placa()
+    return memoria_estimada(segmentos, lay, path) * fator + memoria_em_uso() <= 0.92 * memoria_placa()
 
 
 def memoria_estimada(segmentos, lay, path):
@@ -429,6 +450,10 @@ def motivo(segmentos, lay, legendas, cfg, vcodec, bits, reduz=False, alfa=False)
     # legendas: a placa monta e o libass desenha no quadro que desce para o codificador (_render, 2026-10-11)
     if not lay:
         return "sem camadas"
+    for c in lay:   # máscara do Luz e Cor: ainda só na CPU (precisa da cópia original até o fim da cadeia)
+        if any(f.get("t") == "lc" and f.get("on") is not False and (vc._lc_mascara_params(f.get("v")) or (f.get("v") or {}).get("qk"))
+               for f in c.get("fx") or []):
+            return "máscara do Luz e Cor"
     for c in lay:   # Ondulação: shader na placa (_onda_passos); imagem girada com onda gira na placa (_giro_passos),
         # menos com giro constante (ca_rot) ou sombra projetada (a sombra ainda gira na CPU)
         if vc._onda_ativa(c.get("fx")) and c["tipo"] == "imagem" and (c["rot"] % 360 or "rot" in c["kf"]) and (
@@ -559,7 +584,7 @@ def _passos_lc(g, fx, mw, mh, pasta, tag, fmt=_FMT_MEIO, esc=1.0):
             if cube:
                 passos.append(f"libplacebo=lut={vc._caminho_filtro(cube)}:lut_type=2:format={fmt}")
         sh = _shader_lc(vc._num(v.get("clar_s"), 0, 0.2) * min(mw, mh), vc._num(v.get("clar"), -2, 2),
-                        vc._num(v.get("sharp"), 0, 5), vc._num(v.get("vig"), 0, 1.5708), mw, mh)
+                        vc._num(v.get("sharp"), 0, 5), vc._num(v.get("vig"), 0, 1.5708), mw, mh, extra=v)
         if sh:
             arq = os.path.join(pasta, f"lc_{tag}_{j}.glsl")
             with open(arq, "w", encoding="utf-8") as fh:
@@ -1607,16 +1632,32 @@ def _mesclar(g, atual, c, n, info, pasta):
     return f"[{r}]"
 
 
-def _shader_lc(sig, k, nit, vig, W, H):
-    """Clareza (gaussiano σ na luma + Y += k·(Y−borrado)·4Y(1−Y), faixa cheia), Vinheta (cos⁴ do ângulo, como o
-    vignette do ffmpeg, multiplicando o RGB = Y e o afastamento do cinza de U/V) e Nitidez (unsharp 5×5 binomial,
-    faixa TV) — as fórmulas do exportador de CPU, em passadas de shader do libplacebo (formato mpv)."""
+def _shader_lc(sig, k, nit, vig, W, H, extra=None):
+    """Estágios locais na luma (Realces/Sombras locais → Clareza → Textura: gaussiano σ na luma e correção em volta
+    dele, faixa cheia), Vinheta (cos⁴ do ângulo, como o vignette do ffmpeg, multiplicando o RGB = Y e o afastamento do
+    cinza de U/V) e Nitidez (unsharp 5×5 binomial, faixa TV) — as fórmulas do exportador de CPU, em passadas de
+    shader do libplacebo (formato mpv). `extra` = valores do Luz e Cor com tex/hrec/sabr (ver _lc_estagios)."""
     partes = []
     ent = "HOOKED"
-    if abs(k) > 1e-4 and sig > 0.3:
+    est = []   # (sufixo, σ, fórmula de x dados x = luma e m = luma desfocada)
+    ex = extra or {}
+    kh, ks = vc._num(ex.get("hrec"), 0, 1), vc._num(ex.get("sabr"), 0, 1)
+    if kh > 1e-4 or ks > 1e-4:
+        est.append(("R", vc._num(ex.get("loc_s"), 0, 0.2) * min(W, H),
+                    f"m = clamp(m, x - 0.06, x + 0.06); "
+                    f"x = clamp(x - {kh:.5f} * 0.35 * smoothstep(0.35, 0.95, m) + {ks:.5f} * 0.30 * "
+                    f"(1.0 - smoothstep(0.05, 0.5, m)) * (1.0 - x), 0.0, 1.0);"))
+    if abs(k) > 1e-4:
+        est.append(("C", sig, f"x = clamp(x + {k:.5f} * (x - m) * 4.0 * x * (1.0 - x), 0.0, 1.0);"))
+    kt = vc._num(ex.get("tex"), -2, 2)
+    if abs(kt) > 1e-4:
+        est.append(("T", vc._num(ex.get("tex_s"), 0, 0.2) * min(W, H), f"x = clamp(x + {kt:.5f} * (x - m), 0.0, 1.0);"))
+    for suf, sg, formula in est:
+        if sg <= 0.3:
+            continue
         # desfoque numa cópia 1/4 (medido: igual a olho, PSNR 68 dB) — a σ cai na mesma proporção
-        f = 4 if sig >= 6 else 2 if sig >= 3 else 1
-        s = math.sqrt(max(0.09, sig * sig - f * f / 12.0)) / f
+        f = 4 if sg >= 6 else 2 if sg >= 3 else 1
+        s = math.sqrt(max(0.09, sg * sg - f * f / 12.0)) / f
         r = max(1, int(math.ceil(3 * s)))
         pesos = [math.exp(-(i * i) / (2 * s * s)) for i in range(r + 1)]
         tot = pesos[0] + 2 * sum(pesos[1:])
@@ -1629,19 +1670,21 @@ def _shader_lc(sig, k, nit, vig, W, H):
                     f"vec4 hook() {{\n    float s = {pesos[0]:.8f} * {entrada}_texOff(vec2(0.0)).x;\n{soma}\n"
                     f"    return vec4(s, 0.0, 0.0, 0.0);\n}}\n")
         tam = f"//!WIDTH HOOKED.w {f} /\n//!HEIGHT HOOKED.h {f} /\n" if f > 1 else ""
+        base = ent   # a luma do estágio anterior entra no desfoque; HOOKED só no primeiro
+        PQ, BH, BV, CL = "PQ" + suf, "BH" + suf, "BV" + suf, "CL" + suf
         if f > 1:
-            partes.append(f"//!HOOK LUMA\n//!BIND HOOKED\n//!SAVE PQ\n{tam}//!COMPONENTS 1\n//!DESC reduz\n"
-                          f"vec4 hook() {{ return vec4(HOOKED_tex(HOOKED_pos).x, 0.0, 0.0, 0.0); }}\n")
-            partes.append(passada("BH", "PQ", 1, 0, tam))
+            partes.append(f"//!HOOK LUMA\n//!BIND {base}\n//!SAVE {PQ}\n{tam}//!COMPONENTS 1\n//!DESC reduz\n"
+                          f"vec4 hook() {{ return vec4({base}_tex({base}_pos).x, 0.0, 0.0, 0.0); }}\n")
+            partes.append(passada(BH, PQ, 1, 0, tam))
         else:
-            partes.append(passada("BH", "HOOKED", 1, 0, tam))
-        partes.append(passada("BV", "BH", 0, 1, tam))
-        partes.append(f"//!HOOK LUMA\n//!BIND HOOKED\n//!BIND BV\n//!SAVE CL\n//!COMPONENTS 1\n//!DESC clareza\n"
-                      f"vec4 hook() {{\n    float y = HOOKED_tex(HOOKED_pos).x, b = BV_tex(HOOKED_pos).x;\n"
-                      f"    float x = (y - 16.0/255.0) * (255.0/219.0), m = (b - 16.0/255.0) * (255.0/219.0);\n"
-                      f"    x = clamp(x + {k:.5f} * (x - m) * 4.0 * x * (1.0 - x), 0.0, 1.0);\n"
+            partes.append(passada(BH, base, 1, 0, tam))
+        partes.append(passada(BV, BH, 0, 1, tam))
+        partes.append(f"//!HOOK LUMA\n//!BIND {base}\n//!BIND {BV}\n//!SAVE {CL}\n//!COMPONENTS 1\n//!DESC local {suf}\n"
+                      f"vec4 hook() {{\n    float y = {base}_tex({base}_pos).x, m = {BV}_tex({base}_pos).x;\n"
+                      f"    float x = (y - 16.0/255.0) * (255.0/219.0); m = (m - 16.0/255.0) * (255.0/219.0);\n"
+                      f"    {formula}\n"
                       f"    return vec4(x * (219.0/255.0) + 16.0/255.0, 0.0, 0.0, 0.0);\n}}\n")
-        ent = "CL"
+        ent = CL
     fator = ""
     if vig > 0.001:
         # vignette do ffmpeg (modo natural): cos(ângulo × distância/diagonal)⁴, centro no meio do quadro
@@ -1901,7 +1944,10 @@ def _blocos(lay, total, fps, path):
         if cabe_na_placa(None, sub, path):
             return [(a, b, k1 - k0, sub)]
         if alvo <= 1.5 or k1 - k0 < 4:
-            return None
+            # bloco mínimo (~1,5 s): a fila adiantada quase não cresce num trecho tão curto, então a margem ×2,6
+            # (medida em exports longos) cai para ×1,8. CULTSP Campinas: Kodak + Grunge + B-roll 4K no mesmo trecho
+            # recusavam a placa com ~4 GB ocupados por Windows/app (2026-12-09)
+            return [(a, b, k1 - k0, sub)] if cabe_na_placa(None, sub, path, 1.8) else None
         alvo = max(1.5, alvo / 2)
         sp = [(x - a, y - a, v) for x, y, v in spans if y > a and x < b]
         cortes = vc._cortes_blocos(sp, k1 - k0, fps, alvo)
@@ -2004,7 +2050,8 @@ def exportar(args, aberto, pasta_saida, prog, stop_event, proc_holder=None):
         return None
     blocos = _blocos(lay, total, fps, args["path"]) if grande else None
     if grande and not blocos:
-        args["_motivo"] = "memória livre da placa insuficiente mesmo em blocos (feche o que usa a placa)"
+        args["_motivo"] = ("memória livre da placa insuficiente mesmo em blocos (feche o que usa a placa: "
+                           + (quem_usa_placa() or "veja o Gerenciador de Tarefas > GPU") + ")")
         return None
     q = vc._QUALIDADE.get(str(args["qualidade"]).lower(), vc._QUALIDADE["medium"])
     saida = vc._nome_saida(aberto, cfg["ext"], pasta_saida, op.get("nome"))

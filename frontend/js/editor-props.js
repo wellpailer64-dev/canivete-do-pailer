@@ -501,6 +501,9 @@ function vePpHtml(a) {
     const c = a.c;
     const links = alvos => `<div class="ve-pp-links">${alvos.map(([p, r]) => `<button class="ve-btn ve-btn-sm ve-btn-ghost" data-ppir="${p}">${r} ›</button>`).join('')}</div>`;
     const transformar = (alinhar, ajustar) => vePpSec('Alinhar e transformar', `
+        <div class="ve-pp-botoes">
+            <button class="ve-btn ve-btn-sm" data-ppcp="transformacao-copiar" title="Copiar posição, escala, rotação, transparência, âncora e seus quadros-chave">Copiar transformação</button>
+            <button class="ve-btn ve-btn-sm" data-ppcp="transformacao-colar" title="Aplicar aos clipes visuais selecionados e desbloqueados">Colar transformação</button></div>
         ${alinhar ? `<div class="ve-pp-botoes">
             <button class="ve-btn ve-btn-sm" data-ppacao="alin-h" title="Centralizar na horizontal">⇹ Centro H</button>
             <button class="ve-btn ve-btn-sm" data-ppacao="alin-v" title="Centralizar na vertical">⇳ Centro V</button></div>` : ''}
@@ -879,7 +882,10 @@ function vePpInit() {
         const tog = e.target.closest('[data-pptog]'), alin = e.target.closest('[data-ppalin]');
         const ac = e.target.closest('[data-ppacao]'), ir = e.target.closest('[data-ppir]'), cp = e.target.closest('[data-ppcp]');
         if (cp && VE.ready) {   // copiar/colar estilo de legenda (editor-copiar.js)
-            if (cp.dataset.ppcp === 'leg-copiar') veCpLegCopiar(); else veCpLegColar(cp.dataset.ppcp === 'leg-colar-todas');
+            if (cp.dataset.ppcp === 'transformacao-copiar') veCpTransformacaoCopiar();
+            else if (cp.dataset.ppcp === 'transformacao-colar') veCpTransformacaoColar();
+            else if (cp.dataset.ppcp === 'leg-copiar') veCpLegCopiar();
+            else veCpLegColar(cp.dataset.ppcp === 'leg-colar-todas');
             return;
         }
         if (ir) { vedShow(ir.dataset.ppir); if (ir.dataset.ppir === 'props') veRenderProps(); return; }

@@ -826,6 +826,9 @@
                                         <button data-sc-modo="parade" title="Forma de onda de cada canal (R, G, B) lado a lado: mostra dominante de cor">Parade RGB</button>
                                         <button data-sc-modo="vetor" title="Cor e saturação: ângulo = cor, distância do centro = saturação; a linha amarela é o tom de pele">Vetorscópio</button>
                                         <button data-sc-modo="histo" title="Quantos pixels há em cada nível de brilho, por canal">Histograma</button>
+                                        <button data-sc-modo="cie" title="Cromaticidade CIE 1931: onde as cores caem no diagrama xy, com o triângulo Rec.709 e o ponto branco D65">CIE</button>
+                                        <button data-sc-modo="quad" title="Quatro escopos juntos, como no DaVinci: parade, forma de onda, vetorscópio e histograma">2×2</button>
+                                        <button data-sc-zoom title="Vetorscópio ampliado 2× (cores pouco saturadas, pele)">2×</button>
                                     </div>
                                     <canvas class="ve-sc-cv" id="ve-sc-cv"></canvas>
                                 </div>
@@ -838,6 +841,7 @@
                                             <button class="ve-btn ve-btn-sm ve-btn-ghost" onclick="veScAbrir()" title="Abrir os escopos (forma de onda, vetorscópio...)">Escopos</button>
                                             <button class="ve-btn ve-btn-sm ve-btn-ghost" data-la="reset" title="Restaurar todos os ajustes">↺ Restaurar</button>
                                         </div>
+                                        <div class="ve-lc-nos" id="ve-lc-nos"></div>
                                         <div id="ve-lc-body"></div>
                                     </div>
                                 </div>

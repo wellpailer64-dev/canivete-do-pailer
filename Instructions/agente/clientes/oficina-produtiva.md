@@ -18,3 +18,4 @@ Aplicar junto das regras gerais de `Instructions/agente/metodo-edicao-video.md`.
 
 ## Merchant (parceiro, ex.: Capricho Imports) — 26/11/2026
 - A arte final do parceiro (CAPRICHO_FINAL.png etc.) É a finalização: 3,5 s, entrada nativa; sem LOGO OP FIM.
+- Nos merchants da Capricho, considerar B-roll da visita à loja nas menções ao parceiro; conferir os vídeos agrupados com fotos no WhatsApp antes de concluir que faltam (nota de 10/12/2026).

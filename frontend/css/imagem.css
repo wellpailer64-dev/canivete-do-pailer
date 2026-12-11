@@ -137,7 +137,8 @@
 .ie-texto-edit[hidden] { display: none; }
 /* o texto aparece desenhado no canvas (com a fonte e os efeitos de verdade); a caixa só dá o cursor e a seleção */
 .ie-texto-edit { color: transparent !important; }
-.ie-texto-edit::selection { background: rgba(74, 163, 255, .38); color: transparent; }
+.ie-texto-edit::selection { background: transparent; color: transparent; }
+.ie-texto-edit { caret-color: transparent; }
 
 .ie-inicio { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ie-vista); z-index: 6; padding: 24px; overflow: auto; }
 .ie-inicio[hidden] { display: none; }

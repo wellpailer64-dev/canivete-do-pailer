@@ -176,6 +176,37 @@ function ieTracoPara(p, primeiro) {
     ieTracoAplicar(t, D, doc);
 }
 
+// Mistura cor × cobertura × opacidade sobre os pixels de antes em ponto flutuante e arredonda com ruído fino (dither,
+// fixo por posição). O canvas arredondava cada passo (alfa pré-multiplicado de 8 bits): pincel macio, grande e de
+// opacidade baixa virava faixas largas de tom. Devolve false se não deu para ler os pixels (cai no caminho antigo).
+function ieMisturarPincel(ctx, tc, P, lx, ly, corHex, opac, o) {
+    try {
+        const cov = tc.getImageData(0, 0, P.w, P.h).data;
+        const dst = ctx.getImageData(lx, ly, P.w, P.h), d = dst.data;
+        const [cr, cg, cb] = ieHexRgb(corHex);
+        const ox = P.x, oy = P.y;
+        for (let j = 0, k = 0; j < P.h; j++) {
+            for (let i = 0; i < P.w; i++, k += 4) {
+                const a = cov[k + 3] / 255 * opac;
+                if (a <= 0) continue;
+                // ruído triangular (-1..1) estável por posição do documento
+                let h = Math.imul((ox + i) | 0, 374761393) ^ Math.imul((oy + j) | 0, 668265263);
+                h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+                const n1 = (h & 255) / 255, n2 = ((h >>> 8) & 255) / 255, n = n1 + n2 - 1;
+                const da = d[k + 3] / 255, oa = a + da * (1 - a);
+                if (oa <= 0) continue;
+                const wd = da * (1 - a) / oa, wc = a / oa;
+                d[k] = Math.max(0, Math.min(255, Math.round(cr * wc + d[k] * wd + n * 0.75)));
+                d[k + 1] = Math.max(0, Math.min(255, Math.round(cg * wc + d[k + 1] * wd + n * 0.75)));
+                d[k + 2] = Math.max(0, Math.min(255, Math.round(cb * wc + d[k + 2] * wd + n * 0.75)));
+                d[k + 3] = da >= 1 ? 255 : Math.max(0, Math.min(255, Math.round(oa * 255 + n * 0.5)));
+            }
+        }
+        ctx.putImageData(dst, lx, ly);
+        return true;
+    } catch (e) { return false; }
+}
+
 // refaz a região D do plano: pixels de antes + traço
 function ieTracoAplicar(t, D, doc) {
     const L = t.L;
@@ -220,6 +251,8 @@ function ieTracoAplicar(t, D, doc) {
         ctx.globalAlpha = opac;
         ctx.globalCompositeOperation = 'destination-out';
         ctx.drawImage(tmp, 0, 0, P.w, P.h, lx, ly, P.w, P.h);
+    } else if (t.tipo === 'pincel' && !(L.travas & 1) && ieMisturarPincel(ctx, tc, P, lx, ly, t.cor, opac, o)) {
+        // misturado em ponto flutuante com ruído (veja ieMisturarPincel): sem faixas
     } else {
         if (t.tipo === 'pincel') {
             tc.globalCompositeOperation = 'source-in';
@@ -580,16 +613,53 @@ function ieMoverAlca(doc, p) {
     return null;
 }
 
+// bolinha do raio dos cantos (como no Photoshop): só retângulo básico, uma camada, sem giro
+function ieRaioAlca(doc) {
+    if (!IE.op.mover.controles || IE.transf || IE.semExtras) return null;
+    const sel = ieSelecionadas(doc);
+    const L = sel.length === 1 ? sel[0] : null;
+    if (!L || L.tipo !== 'forma' || !L.vet || !L.vet.bas || L.vet.bas.tipo !== 'ret' || !(L.vet.subs && L.vet.subs.length === 1)) return null;
+    const R = ieCaixaCamada(L);
+    if (!R || R.w < 8 || R.h < 8) return null;
+    const bas = L.vet.bas, off = 22 / doc.zoom, max = Math.min(R.w, R.h) / 2;
+    const rs = (bas.raios || [bas.raio || 0, bas.raio || 0, bas.raio || 0, bas.raio || 0]).map(v => Math.min(v || 0, max));
+    // 4 cantos (tl, tr, br, bl): a bolinha fica na borda de cima/baixo, a (raio + off) do canto, e off para dentro
+    const alcas = [[0, 0, 1, 1], [1, 0, -1, 1], [1, 1, -1, -1], [0, 1, 1, -1]].map(([cx, cy, sx, sy], i) => {
+        const X = R.x + cx * R.w, Y = R.y + cy * R.h;
+        return { i, cx: X, cy: Y, sx, x: X + sx * (rs[i] + off), y: Y + sy * off };
+    });
+    return { L, R, off, max, rs, alcas };
+}
+function ieRaioAcha(ra, p, doc) {
+    if (!ra) return null;
+    return ra.alcas.find(a => Math.hypot(p.x - a.x, p.y - a.y) <= 8 / doc.zoom) || null;
+}
+function ieRaioBola(ctx, doc, a) {
+    const q = ieDocTela(a.x, a.y, doc);
+    const ativa = IE.mov && IE.mov.raio ? IE.mov.alca.i === a.i : IE._raioHover === a.i;
+    ctx.save(); ctx.fillStyle = ativa ? '#4aa3ff' : '#fff'; ctx.strokeStyle = '#4aa3ff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(q.x, q.y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ativa ? '#fff' : '#4aa3ff'; ctx.beginPath(); ctx.arc(q.x, q.y, 1.7, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+}
 const IE_MOVER = {
     nome: 'Mover', tecla: 'V', icone: 'pointer',
     cursor() {
         const doc = IE.doc;
+        const ra = doc && IE.mouse && !IE.mov ? ieRaioAlca(doc) : null;
+        if (ieRaioAcha(ra, IE.mouse, doc)) return 'default';
         const h = doc && IE.mouse && !IE.mov ? ieMoverAlca(doc, IE.mouse) : null;
         if (!h) return 'default';
         if (h === 'girar') return IE_CURSOR_GIRAR;
         return ['tl', 'br'].includes(h) ? 'nwse-resize' : ['tr', 'bl'].includes(h) ? 'nesw-resize' : ['t', 'b'].includes(h) ? 'ns-resize' : 'ew-resize';
     },
     down(p, ev, doc) {
+        const ra = ieRaioAlca(doc);
+        const al = ieRaioAcha(ra, p, doc);
+        if (al) {
+            ieGravavel?.(ra.L);
+            IE.mov = { raio: ra, alca: al, so: !!ev.altKey };   // Alt: só esse canto; sem Alt: os quatro
+            return;
+        }
         // alça da caixa: entra na Transformação livre já arrastando (Enter aplica, Esc cancela)
         const alca = ieMoverAlca(doc, p);
         if (alca) {
@@ -652,6 +722,18 @@ const IE_MOVER = {
         const m = IE.mov;
         if (!m) return;
         if (m.caixa) { m.caixa.x1 = p.x; m.caixa.y1 = p.y; ieDesenharSobre(); return; }
+        if (m.raio) {
+            const ra = m.raio, al = m.alca, bas = ra.L.vet.bas;
+            const r = Math.round(Math.max(0, Math.min(ra.max, (p.x - al.cx) * al.sx - ra.off)));
+            const solo = !!ev.altKey, atual = bas.raios || [bas.raio || 0, bas.raio || 0, bas.raio || 0, bas.raio || 0];
+            const novo = solo ? atual.map((v, k) => k === al.i ? r : v) : [r, r, r, r];
+            if (novo.every((v, k) => v === Math.min(atual[k] || 0, ra.max))) return;
+            bas.raios = novo; bas.raio = novo.every(v => v === novo[0]) ? novo[0] : Math.max(...novo); m.mudou = true;
+            if (novo.every(v => v === novo[0])) delete bas.raios;
+            const novas = ieFormaBasicaSubs(bas, { x: ra.R.x, y: ra.R.y, w: ra.R.w, h: ra.R.h });
+            if (novas) { ra.L.vet.subs = novas; ieFormaRender(ra.L, doc); ieAgendar(ra.R, doc); ra.rs = novo; for (const q of ra.alcas) { q.x = q.cx + q.sx * (novo[q.i] + ra.off); } ieDesenharSobre(); }
+            return;
+        }
         if (m.transf) { IE_TRANSF.move(p, ev, doc); return; }
         let dx = Math.round(p.x - m.p0.x), dy = Math.round(p.y - m.p0.y);
         if (ev.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
@@ -697,6 +779,7 @@ const IE_MOVER = {
         if (IE._gi) { IE._gi = null; ieDesenharSobre(); }
         if (!m) return;
         if (m.caixa) { ieSelecionarPorCaixa(doc, m.caixa, m.somar, m.alvoClique); ieDesenharSobre(); return; }
+        if (m.raio) { if (m.mudou) { m.raio.L.sujoPx = true; ieHist(ieT('Raio dos cantos')); } ieDesenharSobre(); return; }
         if (m.alternar != null && !m.dx && !m.dy) {   // Shift+clique sem arrastar num já selecionado: sai da seleção
             doc.selIds = doc.selIds.filter(i => i !== m.alternar);
             doc.ativa = doc.selIds.length ? doc.selIds[doc.selIds.length - 1] : null;
@@ -723,9 +806,11 @@ const IE_MOVER = {
     },
     // Ctrl parado sobre outro objeto: distâncias até ele (guias inteligentes do Photoshop)
     hover(p, ev, doc) {
-        const antes = IE._giHover;
+        const antes = IE._giHover, raioAntes = IE._raioHover;
+        const al = !IE.mov && ieRaioAcha(ieRaioAlca(doc), p, doc);
+        IE._raioHover = al ? al.i : null;
         IE._giHover = (ev.ctrlKey || ev.metaKey) && !IE.mov && typeof ieGIMedirAte === 'function' && ieGuiasIntLigadas() ? ieGIMedirAte(doc, p) : null;
-        if (antes || IE._giHover) ieDesenharSobre();
+        if (antes || IE._giHover || raioAntes !== IE._raioHover) ieDesenharSobre();
     },
     dbl(p, ev, doc) {
         const L = (typeof ieTextoNoPonto === 'function' && ieTextoNoPonto(doc, p)) || ieCamadaNoPonto(doc, p.x, p.y);
@@ -743,6 +828,7 @@ const IE_MOVER = {
             ctx.strokeStyle = '#4aa3ff'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1; ctx.strokeRect(Math.round(a.x) + 0.5, Math.round(a.y) + 0.5, Math.round(w), Math.round(h)); ctx.restore();
             return;
         }
+        if (IE.mov && IE.mov.raio) { const ra = ieRaioAlca(doc); if (ra) ra.alcas.forEach(a => ieRaioBola(ctx, doc, a)); return; }
         if (!IE.op.mover.controles || IE.transf || IE.mov || IE.semExtras) return;
         const R = ieCaixaAlvos(doc);
         if (!R) return;
@@ -753,6 +839,8 @@ const IE_MOVER = {
         ctx.strokeRect(Math.round(a.x) + 0.5, Math.round(a.y) + 0.5, Math.round(w), Math.round(h));
         ctx.restore();
         ieAlcasDesenhar(ctx, [[a.x, a.y], [a.x + w / 2, a.y], [a.x + w, a.y], [a.x + w, a.y + h / 2], [a.x + w, a.y + h], [a.x + w / 2, a.y + h], [a.x, a.y + h], [a.x, a.y + h / 2]]);
+        const ra = ieRaioAlca(doc);
+        if (ra) ra.alcas.forEach(a => ieRaioBola(ctx, doc, a));
     },
 };
 
@@ -1229,7 +1317,7 @@ const IE_FORMA = {
             const subs = ieFormaBasicaSubs(o, a.r);
             if (!subs) return;
             const nomeF = { eli: 'Elipse', tri: 'Triângulo', poli: 'Polígono', linha: 'Linha' }[o.tipo] || 'Retângulo';
-            const L = ieNovaCamada(doc, { tipo: 'forma', nome: ieNomeLivre(doc, ieT(nomeF)), vet: { subs, cor }, sujoPx: true });
+            const L = ieNovaCamada(doc, { tipo: 'forma', nome: ieNomeLivre(doc, ieT(nomeF)), vet: { subs, cor, bas: o.tipo === 'ret' || o.tipo === 'tri' || o.tipo === 'poli' ? { tipo: o.tipo, raio: o.raio || 0, lados: o.lados } : null }, sujoPx: true });
             ieInserirAcima(doc, L, doc.selIds.length ? ieAtiva(doc) : null);
             ieFormaRender(L, doc);
             doc.ativa = L.id; doc.selIds = [L.id];
@@ -1463,11 +1551,12 @@ const IE_FERR = {
 function ieFormaBasicaSubs(o, r) {
     const K = 0.5523;
     const poligono = (P, raio) => {
-        if (!raio) return P.map(([x, y]) => ({ x, y }));
+        if (!(Array.isArray(raio) ? raio.some(v => v > 0) : raio)) return P.map(([x, y]) => ({ x, y }));
         const out = [], n = P.length;
         for (let i = 0; i < n; i++) {
             const a = P[(i - 1 + n) % n], b = P[i], c = P[(i + 1) % n];
-            const la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]), rr = Math.min(raio, la / 2, lc / 2);
+            const la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]), rr = Math.min(Array.isArray(raio) ? raio[i] || 0 : raio, la / 2, lc / 2);
+            if (rr <= 0) { out.push({ x: b[0], y: b[1] }); continue; }
             const p1 = [b[0] + (a[0] - b[0]) / la * rr, b[1] + (a[1] - b[1]) / la * rr], p2 = [b[0] + (c[0] - b[0]) / lc * rr, b[1] + (c[1] - b[1]) / lc * rr];
             out.push({ x: p1[0], y: p1[1], o: [p1[0] + (b[0] - p1[0]) * K, p1[1] + (b[1] - p1[1]) * K] });
             out.push({ x: p2[0], y: p2[1], i: [p2[0] + (b[0] - p2[0]) * K, p2[1] + (b[1] - p2[1]) * K] });
@@ -1492,7 +1581,7 @@ function ieFormaBasicaSubs(o, r) {
             for (let i = 0; i < n; i++) { const t = -Math.PI / 2 + i * 2 * Math.PI / n; U.push([Math.cos(t), Math.sin(t)]); }
             const xs = U.map(p => p[0]), ys = U.map(p => p[1]), mx = Math.min(...xs), my = Math.min(...ys), sx = w / (Math.max(...xs) - mx), sy = h / (Math.max(...ys) - my);
             pts = poligono(U.map(([a, b]) => [x + (a - mx) * sx, y + (b - my) * sy]), o.raio || 0);
-        } else pts = poligono([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], o.raio || 0);
+        } else pts = poligono([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], o.tipo === 'ret' && o.raios ? o.raios : o.raio || 0);
     }
     return [{ pts, fechado: true, op: 'somar' }];
 }
@@ -1670,7 +1759,14 @@ function ieTriImg(x, img, A, B, C, a, b, c, ox, oy) {
     const m5 = (A.y * (b.x * c.y - c.x * b.y) + B.y * (c.x * a.y - a.x * c.y) + C.y * (a.x * b.y - b.x * a.y)) / den;
     x.save();
     x.beginPath();
-    x.moveTo(A.x - ox, A.y - oy); x.lineTo(B.x - ox, B.y - oy); x.lineTo(C.x - ox, C.y - oy); x.closePath();
+    // recorte um pouco maior que o triângulo: a borda suavizada de dois triângulos vizinhos não somava 100% e deixava
+    // fios claros (a "grade" dentro da forma distorcida); com a sobra de ~0,6 px as costuras fecham
+    const gx = (A.x + B.x + C.x) / 3, gy = (A.y + B.y + C.y) / 3, ext = (P) => {
+        const dx = P.x - gx, dy = P.y - gy, n = Math.hypot(dx, dy) || 1;
+        return [P.x - ox + dx / n * 1.2, P.y - oy + dy / n * 1.2];
+    };
+    const [Ae, Be, Ce] = [ext(A), ext(B), ext(C)];
+    x.moveTo(Ae[0], Ae[1]); x.lineTo(Be[0], Be[1]); x.lineTo(Ce[0], Ce[1]); x.closePath();
     x.clip();
     x.setTransform(m0, m1, m2, m3, m4 - ox, m5 - oy);
     x.drawImage(img, 0, 0);
@@ -1728,6 +1824,16 @@ async function ieTransfIniciar(M0) {
     const add = L => { if (L.tipo === 'grupo') L.filhos.forEach(add); else if (ieRaster0(L)) alvos.push(L); };
     sel.forEach(add);
     if (!alvos.length) { ieToast(ieT('Selecione uma camada com pixels')); return; }
+    // texto cuja matriz ficou fora do lugar desenhado (senão pula para outro ponto ao redesenhar na nova escala)
+    for (const L of alvos) {
+        if (!L.txt || L.txt.circ || !L.c) continue;
+        try {
+            const tmp = { txt: { ...L.txt } }; ieTextoRender(tmp);
+            if (!tmp.c) continue;
+            const dx = L.x - tmp.x, dy = L.y - tmp.y;
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) L.txt.m = ieMatMul([1, 0, 0, 1, dx, dy], L.txt.m || IE_ID);
+        } catch (e) { /* segue sem corrigir */ }
+    }
     if (alvos.some(L => L.travas & 4 || L.travas & 0x80000000)) { ieToast(ieT('Camada com posição travada')); return; }
     if (alvos.some(L => L.tipo === 'preenchimento')) { ieToast(ieT('Camada de preenchimento não se transforma')); return; }
     // texto do PSD ainda não editado: vira texto do editor para ser redesenhado nítido em qualquer escala (como no
@@ -1834,7 +1940,15 @@ function ieTransfAplicar() {
         if ((!t.quad || Mq) && L.txt) L.txt.m = ieMatMul(M, L.txt.m || IE_ID);
         if ((!t.quad || Mq) && L.vet) {   // camada de forma: transforma os pontos e redesenha (fica nítida, como vetor)
             const T = (x, y) => { const q = ieMatPt(M, x, y); return [q.x, q.y]; };
-            for (const s of L.vet.subs) for (const q of s.pts) { [q.x, q.y] = T(q.x, q.y); if (q.i) q.i = T(...q.i); if (q.o) q.o = T(...q.o); }
+            const semGiro = Math.abs(M[1]) < 1e-9 && Math.abs(M[2]) < 1e-9 && M[0] > 0 && M[3] > 0;
+            let refeita = false;
+            if (L.vet.bas && semGiro && L.vet.subs.length === 1) {   // só esticar/mover: refaz a forma na caixa nova e o raio dos cantos NÃO achata
+                const ps = []; L.vet.subs[0].pts.forEach(q => { ps.push([q.x, q.y]); if (q.i) ps.push(q.i); if (q.o) ps.push(q.o); });
+                const [a0, b0] = T(Math.min(...ps.map(q => q[0])), Math.min(...ps.map(q => q[1]))), [a1, b1] = T(Math.max(...ps.map(q => q[0])), Math.max(...ps.map(q => q[1])));
+                const novas = ieFormaBasicaSubs(L.vet.bas, { x: a0, y: b0, w: a1 - a0, h: b1 - b0 });
+                if (novas) { L.vet.subs = novas; refeita = true; }
+            } else if (L.vet.bas) L.vet.bas = null;   // girou/entortou: vira vetor comum
+            if (!refeita) for (const s of L.vet.subs) for (const q of s.pts) { [q.x, q.y] = T(q.x, q.y); if (q.i) q.i = T(...q.i); if (q.o) q.o = T(...q.o); }
             ieFormaRender(L, doc);
         }
         if (L.m && L.m.solta) { /* corrente desligada: só a imagem (como no Photoshop) */ }

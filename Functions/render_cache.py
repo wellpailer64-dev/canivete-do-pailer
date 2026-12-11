@@ -124,12 +124,31 @@ def mover_projeto(base, chave_antiga, chave_nova):
         return {"success": False, "error": str(e)}
 
 
+_exportando = [0]   # >0: exportação final em andamento; a prévia em segundo plano não compete pela placa
+
+
+def segurar_para_exportacao(ligar=True):
+    """Exportação começou/terminou: mata o render de prévia em andamento (libera a placa e a CPU) e recusa novos
+    até o fim. Antes só se cancelava uma vez e o editor já pedia o próximo trecho, que reocupava a placa."""
+    with _lock:
+        _exportando[0] = max(0, _exportando[0] + (1 if ligar else -1))
+        ativo = _exportando[0] > 0
+    if ativo:
+        try:
+            cancelar()   # só a prévia: a Comp pode ser pedida pela própria exportação
+        except Exception:
+            pass
+    return ativo
+
+
 def renderizar(base, chave, h, job, on_progress):
     """Renderiza um trecho. job = argumentos da exportação (JS: vePrJob). Grava em .part e renomeia no fim."""
     global _stop, _proc
     from Functions.video_cutter import exportar_video
     if not _HASH_OK.match(str(h)):
         return {"success": False, "error": "hash inválido"}
+    if _exportando[0] > 0:
+        return {"success": False, "error": "exportação em andamento"}
     pasta = pasta_projeto(base, chave)
     final = os.path.join(pasta, h + _EXT)
     if os.path.isfile(final):

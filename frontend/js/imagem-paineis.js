@@ -821,7 +821,12 @@ function ieFiltrosArrasteInstalar(lista) {
     let fa = null;
     lista.addEventListener('click', ev => {   // foco do filtro (para o Ctrl+C); clicar numa camada tira o foco
         const fii = ev.target.closest('[data-fii]');
-        if (fii && !ev.target.closest('button')) { IE._filtroFoco = { id: +fii.closest('.ie-cam-fil').dataset.id, idx: fii.dataset.fii === 'todos' ? 'todos' : +fii.dataset.fii }; setTimeout(() => ieUiCamadas(), 0); }
+        if (fii && !ev.target.closest('button')) {
+            IE._filtroFoco = { id: +fii.closest('.ie-cam-fil').dataset.id, idx: fii.dataset.fii === 'todos' ? 'todos' : +fii.dataset.fii };
+            // só troca a marca de foco: refazer a lista aqui trocava a linha entre os dois cliques e o duplo clique (editar o filtro) nunca chegava
+            lista.querySelectorAll('.ie-cam-fxi.foco').forEach(e => e.classList.remove('foco'));
+            fii.classList.add('foco');
+        }
         else if (ev.target.closest('.ie-cam')) IE._filtroFoco = null;
     }, true);
     lista.addEventListener('dragstart', ev => {
@@ -989,7 +994,9 @@ function ieUiProps() {
     }
     if (L.tipo !== 'grupo' && L.tipo !== 'ajuste' && !(L.fx && ieFxLista(L.fx).length))
         h += `<div class="ie-prop-acoes"><button class="ie-btn ie-btn-mini" onclick="ieEstiloCamada()">fx ${ieT('Adicionar efeito...')}</button></div>`;
+    h += ieFiltrosPropsHtml(L);
     box.innerHTML = h;
+    ieFiltrosPropsInstalar(box, L, doc);
     box.querySelector('[data-ppelo]')?.addEventListener('click', () => { IE.propElo = IE.propElo === false; ieUiProps(); });
     if (L.generativo) {
         box.querySelectorAll('[data-gen]').forEach(b => b.addEventListener('click', () => ieGenVariacao(doc, L, L.generativo.atual + (+b.dataset.gen))));
@@ -1041,6 +1048,60 @@ function ieUiProps() {
         ieAgendar(ieRUniao(Ra, ieRCamada(L)), doc);
         ieHist(ieT('Editar texto'));
     });
+}
+// Filtros inteligentes no painel Propriedades (como o Controle de efeitos do Vídeo): cada filtro da camada com os seus
+// campos, que refazem a camada ao vivo. Filtros com janela própria (curva, Dissolver...) editam pelo duplo clique.
+function ieFiltrosPropsHtml(L) {
+    if (!L || L.tipo !== 'inteligente' || !L.c0 || !(L.filtrosInt || []).length) return '';
+    let h = `<div class="ie-prop-tit ie-prop-sub">${ieT('Filtros inteligentes')}</div>`;
+    L.filtrosInt.forEach((f, i) => {
+        const def = ieIntDef(f.cmd);
+        const campos = (def && !def.janela ? def.campos || [] : []).filter(c => !['curva', 'cor', 'area', 'nota', 'titulo'].includes(c.tipo));
+        h += `<div class="ie-prop-sub2"><label class="ie-op-chk"><input type="checkbox" data-fif="${i}" data-fic="__on" ${f.on ? 'checked' : ''}> ${ieEsc(ieT(f.titulo || f.cmd))}</label></div>`;
+        if (!def || def.janela || !campos.length) { h += `<div class="ie-prop-acoes"><button class="ie-btn ie-btn-mini" data-fiedit="${i}">${ieT('Editar...')}</button></div>`; return; }
+        for (const c of campos) {
+            const v = c.id in (f.vals || {}) ? f.vals[c.id] : c.valor, t = c.tipo || 'faixa';
+            if (t === 'check') h += `<label class="ie-op-chk"><input type="checkbox" data-fif="${i}" data-fic="${c.id}" ${v ? 'checked' : ''}> ${ieT(c.rotulo)}</label>`;
+            else if (t === 'select') h += `<div class="ie-prop-grade"><span>${ieT(c.rotulo)}</span><select data-fif="${i}" data-fic="${c.id}">${c.opcoes.map(([o, r]) => `<option value="${o}" ${o === v ? 'selected' : ''}>${ieT(r)}</option>`).join('')}</select></div>`;
+            else if (t === 'numero') h += `<div class="ie-prop-grade"><span>${ieT(c.rotulo)}</span><input type="number" data-fif="${i}" data-fic="${c.id}" min="${c.min ?? ''}" max="${c.max ?? ''}" step="${c.passo || 1}" value="${v}"></div>`;
+            else h += `<div class="ie-prop-grade"><span>${ieT(c.rotulo)}</span><input type="range" data-fif="${i}" data-fic="${c.id}" min="${c.min}" max="${c.max}" step="${c.passo || 1}" value="${v}"><input type="number" data-fifn="${i}:${c.id}" min="${c.min}" max="${c.max}" step="${c.passo || 1}" value="${v}" style="width:56px"></div>`;
+        }
+    });
+    return h;
+}
+function ieFiltrosPropsInstalar(box, L, doc) {
+    if (!L || L.tipo !== 'inteligente' || !L.c0) return;
+    let tm = 0, th = 0, Rantes = null;
+    const aplicar = () => {
+        clearTimeout(tm);
+        tm = setTimeout(() => { ieIntAtualizar(L, Rantes || ieRCamada(L)); Rantes = null; }, 60);
+        clearTimeout(th);
+        th = setTimeout(() => { ieHist(ieT('Filtro inteligente')); ieUiCamadas?.(); }, 700);
+    };
+    const gravar = (i, id, v) => {
+        const f = L.filtrosInt[i];
+        if (!f) return;
+        if (Rantes == null) Rantes = ieRCamada(L);
+        if (id === '__on') f.on = v; else f.vals = { ...(f.vals || {}), [id]: v };
+        aplicar();
+    };
+    box.querySelectorAll('[data-fif]').forEach(el => el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
+        const i = +el.dataset.fif, id = el.dataset.fic;
+        const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value);
+        if (typeof v === 'number' && isNaN(v)) return;
+        const n = box.querySelector(`[data-fifn="${i}:${id}"]`); if (n) n.value = el.value;
+        gravar(i, id, v);
+    }));
+    box.querySelectorAll('[data-fifn]').forEach(el => el.addEventListener('input', () => {
+        const [i, id] = el.dataset.fifn.split(':'), v = parseFloat(el.value);
+        if (isNaN(v)) return;
+        const r = box.querySelector(`[data-fif="${i}"][data-fic="${id}"]`); if (r) r.value = el.value;
+        gravar(+i, id, v);
+    }));
+    box.querySelectorAll('[data-fiedit]').forEach(b => b.addEventListener('click', () => {
+        const i = +b.dataset.fiedit, f = L.filtrosInt[i], def = f && ieIntDef(f.cmd);
+        if (def) ieIntFiltro(L, def, f.cmd, i);
+    }));
 }
 function ieUiPropsPos() {
     const doc = IE.doc, L = ieAtiva(doc), R = L && ieCaixaCamada(L);

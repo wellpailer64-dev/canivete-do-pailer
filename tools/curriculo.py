@@ -25,7 +25,7 @@ ICONES = "D:/Kanivete/Biblioteca/recursos/curriculo_icones"
 ICONIFY = {"word": "vscode-icons:file-type-word", "excel": "vscode-icons:file-type-excel", "powerpoint": "vscode-icons:file-type-powerpoint",
            "onenote": "vscode-icons:file-type-onenote", "copilot": "ri:copilot-fill", "photoshop": "logos:adobe-photoshop", "python": "logos:python",
            "microsoft": "logos:microsoft-icon", "sap": "logos:sap", "totvs": "simple-icons:totvs", "documento": "mdi:file-account", "saude": "mdi:heart-pulse",
-           "email": "mdi:email", "fone": "mdi:phone", "linkedin": "mdi:linkedin", "local": "mdi:map-marker"}
+           "email": "mdi:email", "fone": "mdi:phone", "linkedin": "mdi:linkedin", "local": "mdi:map-marker", "ia": "mdi:robot-outline"}
 CLAROS = {"email", "fone", "linkedin", "local"}   # sobre a faixa colorida
 TER, ESC, INK, LIN, CRE = "#A8522B", "#94461F", "#2B2320", "#E8D8CD", "#FBF3EE"
 L, A, X = 1191, 1684, 80
@@ -186,6 +186,83 @@ def pagina2(d, f, tam):
     return y
 
 
+def pagina_unica(d, f, tam):
+    """layout compacto: tudo em 1 página (guia: até 5 anos de carreira = 1 página)"""
+    d.forma(1, "Faixa", 0, 0, L, 226, TER)
+    d.forma(1, "Círculo", 960, -150, 380, 380, ESC, "elipse")
+    d.forma(1, "Anel da foto", 70, 23, 180, 180, "#FFFFFF", "elipse")
+    d.imagem(1, "Foto", f.get("foto"), 75, 28, 170, 170)
+    d.texto(1, "Nome", html.escape(f["nome"]), 290, 18, 840, 70, tam=58, peso=700, cor="#FFFFFF", entrelinha=1.15)
+    d.texto(1, "Área", html.escape(f.get("area", "")), 292, 88, 820, 36, tam=24, cor="#FFFFFF", entrelinha=1.2)
+    cts = f.get("contato", [])
+    for k, c in enumerate(cts):
+        d.imagem(1, "Ícone " + c["icone"], icone(c["icone"]), 292, 132 + 22 * k, 17, 17)
+    d.texto(1, "Contato", "<br>".join(html.escape(c["texto"]) for c in cts), 318, 129, 800, 96, tam=16.5, cor="#FFFFFF", entrelinha=1.33)
+    y = 250
+    y = d.secao(1, y, "Resumo")
+    h = linhas(f["objetivo"], 19, W) * 28 + 4
+    d.texto(1, "Resumo", html.escape(f["objetivo"]), X, y, W, h, tam=19, cor=INK, entrelinha=1.45)
+    y += h + 14
+    y = d.secao(1, y, "Experiência Profissional")
+    cw = (W - 30) // 2
+    alt = lambda p: sum(linhas(t, tam, cw - 18) for t in p)
+    for e in f["experiencias"]:
+        nome = e["empresa"]
+        d.forma(1, "Fundo " + nome, X, y, W, 64, CRE, raio=12)
+        d.forma(1, "Placa do logo " + nome, X + 8, y + 7, 170, 50, "#FFFFFF", raio=9)
+        d.imagem(1, "Logo " + nome, icone(e.get("logo")), X + 16, y + 11, 154, 42)
+        d.texto(1, "Cargo " + nome, f'<b>{html.escape(e["cargo"])}</b><br><span style="color:{TER}">{html.escape(nome)} | {html.escape(e["periodo"])}</span>', X + 196, y + 8, W - 210, 52, tam=20, cor=INK, entrelinha=1.3)
+        y += 72
+        if e.get("abertura"):
+            d.texto(1, f"Rotinas {nome}: abertura", html.escape(e["abertura"]), X, y, W, 26, tam=tam + .5, cor=INK, entrelinha=1.36)
+            y += 28
+        it = e["itens"]
+        k = e.get("corte") or min(range(1, len(it)), key=lambda c: abs(alt(it[:c]) - alt(it[c:]))) if len(it) > 1 else 1
+        hc = 0
+        for j, p in enumerate((it[:k], it[k:])):
+            if not p:
+                continue
+            hh = round(alt(p) * tam * 1.38) + 6
+            hc = max(hc, hh)
+            x = "".join(f'<div style="padding-left:16px;text-indent:-16px"><span style="color:{TER}">•</span> {inteiro(t)}</div>' for t in p)
+            d.texto(1, f"Rotinas {nome}: coluna {j + 1}", x, X + j * (cw + 30), y, cw, hh, tam=tam, cor=INK, entrelinha=1.38)
+        y += hc + 12
+    y = d.secao(1, y + 2, "Habilidades")
+    cw3 = (W - 24) // 3
+    hs = f["habilidades"]
+    for k, s in enumerate(hs):
+        cx, cy = X + (k % 3) * (cw3 + 12), y + (k // 3) * 48
+        d.forma(1, "Fundo " + s["nome"], cx, cy, cw3, 40, CRE, raio=10)
+        d.imagem(1, "Logo " + s["nome"], icone(s.get("icone")), cx + 8, cy + 6, 28, 28)
+        d.texto(1, "Habilidade " + s["nome"], nivel(s["nome"], s["nivel"]), cx + 44, cy + 9, cw3 - 48, 26, tam=16, cor=INK, entrelinha=1.3)
+    y += ((len(hs) + 2) // 3) * 48 + 10
+    lw = 660
+    rw = W - lw - 30
+    ys = y + 54
+    d.forma(1, "Marca da seção", X, y + 3, 6, 28, TER, raio=3)
+    d.texto(1, "Seção Cursos", "Cursos", X + 18, y, lw - 18, 36, tam=25, peso=700, cor=TER, entrelinha=1.2)
+    d.forma(1, "Fio", X, y + 39, lw, 2, LIN)
+    cur = f["cursos"][0]["itens"]
+    bh = len(cur) * 27 + 18
+    d.forma(1, "Fundo Cursos", X, ys, lw, bh, CRE, raio=12)
+    d.texto(1, "Cursos", "<br>".join(f"<b>{html.escape(c[0])}</b> | {html.escape(c[1])} | {html.escape(c[2])}" for c in cur), X + 16, ys + 10, lw - 30, bh - 12, tam=17.5, cor=INK, entrelinha=1.4)
+    rx = X + lw + 30
+    d.forma(1, "Marca da seção R", rx, y + 3, 6, 28, TER, raio=3)
+    d.texto(1, "Seção Formação e idiomas", "Formação e Idiomas", rx + 18, y, rw - 18, 36, tam=25, peso=700, cor=TER, entrelinha=1.2)
+    d.forma(1, "Fio R", rx, y + 39, rw, 2, LIN)
+    c = f["formacao"][0]
+    fh = round((bh - 10) * .56)
+    d.forma(1, "Fundo Formação", rx, ys, rw, fh, CRE, raio=12)
+    d.texto(1, "Formação", f'<b>{html.escape(c["curso"])} | {html.escape(c["tipo"])}</b><br><span style="color:{TER}">{html.escape(c["instituicao"])} | {html.escape(c["periodo"])}</span>', rx + 14, ys + (fh - 46) // 2, rw - 24, 50, tam=16.5, cor=INK, entrelinha=1.3)
+    ih = bh - fh - 10
+    for k, (a, b) in enumerate(f["idiomas"]):
+        iw = (rw - 10) // 2
+        cx = rx + k * (iw + 10)
+        d.forma(1, "Fundo " + a, cx, ys + fh + 10, iw, ih, CRE, raio=10)
+        d.texto(1, "Idioma " + a, nivel(a, b), cx + 12, ys + fh + 10 + (ih - 24) // 2, iw - 20, 26, tam=17, cor=INK, entrelinha=1.3)
+    return ys + bh
+
+
 def faltas(f):
     """o que perguntar ANTES de montar: nada aqui se inventa"""
     r = []
@@ -227,17 +304,27 @@ def montar(a):
     f = json.load(open(a.ficha, encoding="utf-8"))
     for x in faltas(f):
         print("ATENÇÃO:", x)
-    y1 = pagina1(Doc(), f)
-    if y1 > LIMITE:
-        sys.exit(f"a página 1 não cabe (termina em {y1} de {LIMITE}): tire uma seção de 'ordem' ou encurte")
-    for tam in (19, 18.5, 18, 17.5, 17, 16.5, 16):   # 16 px = 8 pt, o menor legível no papel
-        d = Doc()
-        pagina1(d, f)
-        y2 = pagina2(d, f, tam)
-        if y2 <= LIMITE:
-            break
+    if f.get("layout") == "uma":
+        for tam in (20, 19.5, 19, 18.5, 18, 17.5, 17, 16.5, 16):
+            d = Doc()
+            y1 = pagina_unica(d, f, tam)
+            if y1 <= LIMITE:
+                break
+        else:
+            sys.exit(f"não cabe em 1 página nem em 8 pt (termina em {y1} de {LIMITE})")
+        y2 = 0
     else:
-        sys.exit(f"a página 2 não cabe nem em 8 pt (termina em {y2} de {LIMITE}): encurte os tópicos")
+        y1 = pagina1(Doc(), f)
+        if y1 > LIMITE:
+            sys.exit(f"a página 1 não cabe (termina em {y1} de {LIMITE}): tire uma seção de 'ordem' ou encurte")
+        for tam in (19, 18.5, 18, 17.5, 17, 16.5, 16):   # 16 px = 8 pt, o menor legível no papel
+            d = Doc()
+            pagina1(d, f)
+            y2 = pagina2(d, f, tam)
+            if y2 <= LIMITE:
+                break
+        else:
+            sys.exit(f"a página 2 não cabe nem em 8 pt (termina em {y2} de {LIMITE}): encurte os tópicos")
     print(f"p1 até {y1}, p2 até {y2} de {A}; tópicos em {tam / 2} pt")
     st = sd(a.porta, "js", "JSON.stringify({sujo:!!SD.sujo,arq:SD.arquivo||''})")
     alvo = a.saida.replace("\\", "/") + ".dknv"
@@ -246,7 +333,8 @@ def montar(a):
     sd(a.porta, "cmd", "novo", json.dumps({"formato": "a4", "nome": f["nome"]}, ensure_ascii=False))
     tema = "(()=>{SD.doc.slides[0].camadas=[];SD.doc.slides[0].fundo={tipo:'cor',cor:'#FFFFFF'};SD.doc.tema.titulo='Lato';SD.doc.tema.texto='Lato';Object.assign(SD.doc.tema.cores,{fundo:'#FFFFFF',tinta:'%s',destaque:'%s'});return 1})()" % (INK, TER)
     sd(a.porta, "js", tema)     # A4 novo nasce com fundo escuro: texto escuro some
-    sd(a.porta, "cmd", "slide_duplicar", '{"slide":1}')
+    if f.get("layout") != "uma":
+        sd(a.porta, "cmd", "slide_duplicar", '{"slide":1}')
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8", dir=os.path.dirname(os.path.abspath(a.ficha))) as t:
         json.dump(d.ops, t, ensure_ascii=False)
     try:

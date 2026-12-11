@@ -57,7 +57,7 @@ function veCpEfeitosColar() {
 VECP.sel = new Set();
 VECP.selClip = null;
 VECP.ef = null;
-VECP.ultimo = null;   // 'ef' | 'clip': o que o Ctrl+V cola (o copiado por último)
+VECP.ultimo = null;   // 'ef' | 'tf' | 'clip': o que o Ctrl+V cola (o copiado por último)
 const VE_CP_MOV = ['sc', 'x', 'y', 'rot', 'ax', 'ay', 'sx', 'sy'];
 
 function veCpSelValida() {
@@ -93,6 +93,40 @@ function veCpSelPintar() {
 // quadros-chave de uma propriedade levados para outro clipe: mesmo instante contado do início de cada clipe
 function veCpKfPara(ks, de, x) {
     return ks.map(q => ({ ...veCpClone(q), t: +(x.s + (q.t - de.s) / de.vel * veVel(x)).toFixed(5) }));
+}
+
+// Transformação completa, sem alterar mídia, texto, efeitos ou duração.
+function veCpTransformacaoCopiar() {
+    const c = VE.clips[VE.sel];
+    if (!c || veIsAudio(c) || veIsAdj(c)) { veToast(veT('Selecione um clipe visual para copiar')); return; }
+    const p = veStaticProps(c), campos = [...VE_CP_MOV, 'op'];
+    VECP.transformacao = { p: {}, k: {}, de: { s: c.s, vel: veVel(c) } };
+    campos.forEach(q => {
+        if (p[q] != null) VECP.transformacao.p[q] = veCpClone(p[q]);
+        if (c.k && c.k[q]) VECP.transformacao.k[q] = veCpClone(c.k[q]);
+    });
+    VECP.ultimo = 'tf';
+    vePpRender();
+    veToast(veT('Transformação copiada. Selecione os clipes de destino e cole (Ctrl+V).'));
+}
+function veCpTransformacaoColar() {
+    const dados = VECP.transformacao;
+    if (!dados) { veToast(veT('Copie uma transformação primeiro')); return; }
+    const lista = veSelLista().filter(c => !veLocked(c) && !veIsAudio(c) && !veIsAdj(c));
+    if (!lista.length) { veToast(veT('Selecione clipes visuais desbloqueados para colar')); return; }
+    vePushHistory();
+    lista.forEach(c => {
+        c.p = { ...veStaticProps(c) };
+        c.k = c.k || {};
+        [...VE_CP_MOV, 'op'].forEach(q => {
+            delete c.p[q]; delete c.k[q];
+            if (q in dados.p) c.p[q] = veCpClone(dados.p[q]);
+            if (dados.k[q]) c.k[q] = veCpKfPara(dados.k[q], dados.de, c);
+        });
+        if (!Object.keys(c.k).length) delete c.k;
+    });
+    veRefresh();
+    veToast(veT('Transformação aplicada') + ': ' + lista.length);
 }
 
 // Ctrl+C / Ctrl+X com efeitos escolhidos. false = nada escolhido (o Ctrl+C copia o clipe)
@@ -173,6 +207,7 @@ function veCpSelColar() {
 // Ctrl+V do editor (sem nada mais novo copiado fora dele): o que foi copiado por último — efeitos ou clipes
 function veColarInterno() {
     if (VECP.ultimo === 'ef' && VECP.ef) veCpSelColar();
+    else if (VECP.ultimo === 'tf' && VECP.transformacao) veCpTransformacaoColar();
     else veColar();
 }
 

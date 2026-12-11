@@ -364,19 +364,23 @@ function ieTextoIndiceNoPonto(L, p) {
     const linhas = ieTextoLayout(t);
     if (!linhas.length) return 0;
     const raw = String(t.s || '');
-    const sh = (t.escH || 100) / 100;
+    const sv = (t.escV || 100) / 100, sobe = ieTxSobe(t), tam = ieTxTam(t);
     const x = ieMedir(t);
     let melhor = linhas[0], melhorDist = Infinity;
     for (const l of linhas) {
-        const d = Math.abs(q.y - l.y);
+        // A linha de base fica no pé das letras: medir até ela escolhia a linha anterior ao clicar no topo da seguinte.
+        const mt = x.measureText(l.s || ' ');
+        const asc = Math.max(mt.actualBoundingBoxAscent || 0, tam * 0.55) * sv;
+        const desc = Math.max(mt.actualBoundingBoxDescent || 0, tam * 0.12) * sv;
+        const d = Math.abs(q.y - (l.y - sobe + (desc - asc) / 2));
         if (d < melhorDist) { melhor = l; melhorDist = d; }
     }
     const base = Math.min(raw.length, melhor.idx || 0);
-    const sx = (q.x - melhor.x) / sh;
+    const sx = q.x - melhor.x;
     if (sx <= 0 || !melhor.s) return base;
     let pos = melhor.s.length, melhorErro = Infinity;
     for (let i = 0; i <= melhor.s.length; i++) {
-        const w = x.measureText(melhor.s.slice(0, i)).width;
+        const w = ieTxLargura(t, melhor.s.slice(0, i), melhor.idx || 0);   // mede com o estilo de cada trecho (negrito misturado)
         const erro = Math.abs(sx - w);
         if (erro < melhorErro) { melhorErro = erro; pos = i; }
     }
@@ -424,6 +428,8 @@ async function ieTextoEditar(L, nova = false, ponto = null) {
     ieTextoEncerrar(true);
     ieAtivar(L.id, doc);
     IE.edTexto = { L, nova, antes: JSON.stringify(L.txt), sAntes: L.txt.s, Rantes: ieRCamada(L) };
+    if (!IE._txPisca) IE._txPisca = setInterval(() => { if (IE.edTexto) ieDesenharSobre(); else { clearInterval(IE._txPisca); IE._txPisca = null; } }, 530);
+    if (!IE._txSelOuve) { IE._txSelOuve = true; document.addEventListener('selectionchange', () => { if (IE.edTexto) ieDesenharSobre(); }); }
     L._editando = true;
     L._rasterAntes = L.c ? { c: L.c, x: L.x, y: L.y } : null;
     const ta = ieEl('ie-texto-edit');
@@ -501,8 +507,113 @@ function ieTextoEncerrar(confirmar = true) {
     ieUiCamadas?.();
 }
 
+// seleção e cursor desenhados aqui, a partir das linhas do texto que aparece na tela (a seleção nativa da caixa
+// invisível seguia a quebra e a fonte dela, e não casava com o desenho quando há estilos misturados)
+function ieTextoSelDesenhar(ctx, doc) {
+    const ed = IE.edTexto, ta = ieEl('ie-texto-edit');
+    if (!ed || !ta || ta.hidden || !doc || ed.L.txt.circ) return;
+    const t = ed.L.txt, linhas = ieTextoLayout(t), a = ta.selectionStart, b = ta.selectionEnd;
+    const sv = (t.escV || 100) / 100, sobe = ieTxSobe(t), m0 = ieMedir(t).measureText('Hg');
+    const asc = (m0.fontBoundingBoxAscent || t.tam * 0.8) * sv, desc = (m0.fontBoundingBoxDescent || t.tam * 0.2) * sv;
+    const quad = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([px, py]) => { const q = ieMatPt(t.m || IE_ID, px, py); return ieDocTela(q.x, q.y, doc); });
+    const poli = pts => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); ctx.fill(); };
+    const xEm = (l, i) => l.x + (i > l.idx ? ieTxLargura(t, l.s.slice(0, i - l.idx), l.idx) : 0);
+    ctx.save();
+    if (b > a) {
+        ctx.fillStyle = 'rgba(74,163,255,.38)';
+        for (const l of linhas) {
+            const s0 = Math.max(a, l.idx), s1 = Math.min(b, l.idx + l.s.length);
+            if (s1 > s0) poli(quad(xEm(l, s0), xEm(l, s1), l.y - sobe - asc, l.y - sobe + desc));
+        }
+    } else if (Date.now() % 1060 < 600) {
+        let l = linhas.find(k => a >= k.idx && a < k.idx + k.s.length + 1) || linhas[linhas.length - 1];
+        if (l) {
+            const w = 1.5 / (doc.zoom * ieTextoEscala(t)), x0 = xEm(l, Math.min(a, l.idx + l.s.length));
+            ctx.globalCompositeOperation = 'difference'; ctx.fillStyle = '#fff';
+            poli(quad(x0, x0 + w, l.y - sobe - asc, l.y - sobe + desc));
+        }
+    }
+    ctx.restore();
+}
+
+function ieTextoPonteiroTa(ev, ta) {
+        ev.stopPropagation();
+        const doc = IE.doc, h = doc && ieTextoAlca(ieTelaDoc(ev, doc), doc);
+        if (h) { ev.preventDefault(); ieTextoCaixaArrastar(h, ev); return; }
+        // o cursor vai para a letra que está sob o mouse NA TELA (o desenho do texto), não onde a caixa invisível
+        // quebraria a linha: com estilos misturados as duas diferem e a letra entrava no meio do texto
+        const ed = IE.edTexto;
+        if (!doc || !ed || ev.button !== 0) return;
+        ed._navVertical = null;
+        const i0 = ieTextoIndiceNoPonto(ed.L, ieTelaDoc(ev, doc));
+        if (i0 == null) return;
+        ev.preventDefault(); ta.focus();
+        if (ev.detail >= 2) {   // duplo clique = palavra, triplo = linha (a caixa invisível pegaria a palavra errada)
+            const v = ta.value, par = ev.detail >= 3;
+            let a = i0, b = i0;
+            if (par) { a = v.lastIndexOf(IE_NL, i0 - 1) + 1; b = v.indexOf(IE_NL, i0); if (b < 0) b = v.length; }
+            else {
+                const letra = c => /[\p{L}\p{N}_]/u.test(c || '');
+                if (letra(v[i0]) || letra(v[i0 - 1])) { a = i0; while (a > 0 && letra(v[a - 1])) a--; b = i0; while (b < v.length && letra(v[b])) b++; }
+            }
+            ta._ancora = a; ta.setSelectionRange(a, b); ieDesenharSobre();
+            return;
+        }
+        let a = i0, b = i0;
+        if (ev.shiftKey) { const ini = ta.selectionStart === ta.selectionEnd ? ta.selectionStart : (ta.selectionDirection === 'backward' ? ta.selectionEnd : ta.selectionStart); a = Math.min(ini, i0); b = Math.max(ini, i0); ta._ancora = ini; }
+        else ta._ancora = i0;
+        ta.setSelectionRange(a, b); ieDesenharSobre();
+        const mover = e2 => {
+            const j = ieTextoIndiceNoPonto(ed.L, ieTelaDoc(e2, doc));
+            if (j != null) { ta.setSelectionRange(Math.min(ta._ancora, j), Math.max(ta._ancora, j)); ieDesenharSobre(); }
+        };
+        const soltar = () => { window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar); };
+        window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar);
+}
+
+// Setas verticais seguem o desenho e guardam a coluna desejada ao atravessar linhas curtas.
+function ieTextoSetaVertical(ev, ta) {
+    const ed = IE.edTexto;
+    if (!ed || !ed.L.txt || ed.L.txt.circ || ev.isComposing || ev.altKey || ev.ctrlKey || ev.metaKey) return false;
+    if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') {
+        if (!['Shift', 'Control', 'Alt', 'Meta'].includes(ev.key)) ed._navVertical = null;
+        return false;
+    }
+    const t = ed.L.txt, linhas = ieTextoLayout(t);
+    if (!linhas.length) return false;
+    const a = ta.selectionStart, b = ta.selectionEnd, atras = ta.selectionDirection === 'backward', baixo = ev.key === 'ArrowDown';
+    const pos = !ev.shiftKey && a !== b ? (baixo ? b : a) : (atras ? a : b);
+    let li = linhas.findIndex(l => pos >= l.idx && pos <= l.idx + l.s.length);
+    if (li < 0) li = linhas.length - 1;
+    const xEm = (l, i) => {
+        const s = l.s.slice(0, Math.max(0, Math.min(l.s.length, i - l.idx)));
+        return l.x + ieTxLargura(t, s, l.idx) + (l.just || 0) * (s.split(' ').length - 1);
+    };
+    const nav = ed._navVertical;
+    const x = nav && nav.a === a && nav.b === b && nav.atras === atras ? nav.x : xEm(linhas[li], pos);
+    const destino = li + (baixo ? 1 : -1);
+    let novo = destino < 0 ? 0 : String(t.s || '').length;
+    if (destino >= 0 && destino < linhas.length) {
+        const l = linhas[destino];
+        let erro = Infinity;
+        for (let i = 0; i <= l.s.length; i++) {
+            const d = Math.abs(xEm(l, l.idx + i) - x);
+            if (d < erro) { erro = d; novo = l.idx + i; }
+        }
+    }
+    const ancora = ev.shiftKey ? (atras ? b : a) : novo;
+    ta.setSelectionRange(Math.min(ancora, novo), Math.max(ancora, novo), novo < ancora ? 'backward' : 'forward');
+    ed._navVertical = { x, a: ta.selectionStart, b: ta.selectionEnd, atras: ta.selectionDirection === 'backward' };
+    ev.preventDefault(); ieDesenharSobre();
+    return true;
+}
+
 function ieTextoInstalar() {
     const ta = ieEl('ie-texto-edit');
+    if (ta && !ta._setasVisuais) {
+        ta._setasVisuais = true;
+        ta.addEventListener('keydown', ev => ieTextoSetaVertical(ev, ta), true);
+    }
     if (!ta || ta._ok) return;
     ta._ok = true;
     ta.addEventListener('input', () => {
@@ -518,11 +629,7 @@ function ieTextoInstalar() {
         if (typeof ieTextoAtalho === 'function' && ieTextoAtalho(ev)) { ev.preventDefault(); return; }
         if (ev.key === 'Escape' || (ev.key === 'Enter' && (ev.ctrlKey || ev.location === 3))) { ev.preventDefault(); ieTextoEncerrar(true); }
     });
-    ta.addEventListener('pointerdown', ev => {
-        ev.stopPropagation();
-        const doc = IE.doc, h = doc && ieTextoAlca(ieTelaDoc(ev, doc), doc);
-        if (h) { ev.preventDefault(); ieTextoCaixaArrastar(h, ev); }
-    });
+    ta.addEventListener('pointerdown', ev => ieTextoPonteiroTa(ev, ta));
     ta.addEventListener('pointermove', ev => {
         const doc = IE.doc, h = doc && !IE._txCaixaArr && ieTextoAlca(ieTelaDoc(ev, doc), doc);
         ta.style.cursor = h ? IE_TX_CURSOR[h] : '';
@@ -695,6 +802,7 @@ const IE_TEXTO = {
         ieTextoEditar(L, true);
     },
     sobre(ctx, doc) {
+        ieTextoSelDesenhar(ctx, doc);
         const a = IE.arr;
         if (a && a.r) {
             const s = ieDocTela(a.r.x, a.r.y, doc);

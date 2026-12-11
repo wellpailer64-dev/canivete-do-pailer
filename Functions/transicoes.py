@@ -105,7 +105,7 @@ def _cor(v, k, padrao):
 MB_PADRAO = {"zoomin": 70, "zoomout": 70, "spin": 70, "panblur": 80, "stretch": 60, "twirl": 50, "lens": 40,
              "shake": 60}
 TIPOS = ("zoomin", "zoomout", "spin", "panblur", "stretch", "twirl", "lens", "ripple", "glitch", "pixel",
-         "shake", "blurx", "flash", "flare", "leak")
+         "shake", "blurx", "flash", "fadeblack", "fadewhite", "flare", "leak")
 
 
 def parametros(t, v, u, uc, dur, fps, W, H):
@@ -215,6 +215,9 @@ def parametros(t, v, u, uc, dur, fps, W, H):
     elif t == "flash":
         p["g2"][1] = _num(v, "amt", 0, 100, 100) / 100.0 * _pico_flash(T)
         p["flashC"] = _cor(v, "cor", "#ffffff")
+    elif t in ("fadeblack", "fadewhite"):
+        p["fl"][3] = _num(v, "amt", 0, 100, 100) / 100.0 * min(1.0, _pico(T) * 1.3)
+        p["flashC"] = [0.0, 0.0, 0.0] if t == "fadeblack" else [1.0, 1.0, 1.0]
     elif t == "flare":
         a = _num(v, "amt", 0, 200, 100) / 100.0
         ang = math.radians(_num(v, "ang", 0, 360, 0))
@@ -306,7 +309,7 @@ def aplicar(img, p):
     ca, pix = p["g2"][0], p["g1"][3]
     ripA, ripF, ripPh = p["g1"][0], p["g1"][1], p["g1"][2]
     geral = ripA != 0 or pix > 0 or ca > 0 or p["gl"] or any(w[2] or w[3] for w in p["W"][:K])
-    luz = p["g2"][1] > 0 or p["g2"][2] > 0 or p["fl"][2] > 0 or p["g2"][3] > 0 or p["lk"][5] > 0
+    luz = p["g2"][1] > 0 or p["fl"][3] > 0 or p["g2"][2] > 0 or p["fl"][2] > 0 or p["g2"][3] > 0 or p["lk"][5] > 0
     identidade = K == 1 and not geral and list(p["M"][0]) == [1, 0, 0, 1] and not any(p["W"][0][:2])
     if identidade and not luz:
         return img
@@ -375,6 +378,8 @@ def aplicar(img, p):
     if p["g2"][1] > 0:
         f = p["g2"][1] * np.asarray(p["flashC"], dtype=np.float32)
         c = 1 - (1 - c) * (1 - f)
+    if p["fl"][3] > 0:
+        c = c * (1 - p["fl"][3]) + np.asarray(p["flashC"], dtype=np.float32) * p["fl"][3]
     flare = p["g2"][2] > 0 or p["fl"][2] > 0
     leak = p["g2"][3] > 0 or p["lk"][5] > 0
     if flare or leak:

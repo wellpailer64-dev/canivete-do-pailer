@@ -10,7 +10,7 @@
 const VEAZ = { opc: null, rodando: false };
 const VE_AZ_PADRAO = { qtd: 'medio', estilo: 'smart', forca: 'media', mb: 'sim' };
 const VE_AZ_ESPACO = { pouco: 12, medio: 5, muito: 3.5, auto: 0 };       // segundos entre um zoom e outro (alvo)
-const VE_AZ_ZOOM = { leve: [108, 112], media: [111, 116], forte: [115, 122] };   // [suave, seco] em %
+const VE_AZ_ZOOM = { leve: [106, 109], media: [109, 112], forte: [112, 116] };   // sutil: o Pailer enjoou com 120% indo e voltando   // [suave, seco] em %
 
 // ── o efeito ──
 VE_FX.zoom = {
@@ -21,11 +21,11 @@ VE_FX.zoom = {
         { k: 'sai', nome: 'Saída', min: 0, max: 5, step: 0.05, def: 0.5, un: 's' },
         { k: 'suav', nome: 'Suavidade da curva', min: 0, max: 100, step: 1, def: 70, un: '%' },
         { k: 'mola', nome: 'Mola (passa do alvo e volta)', tipo: 'bool', def: 0 },
-        { k: 'der', nome: 'Deriva (respira no meio)', min: -20, max: 20, step: 0.5, def: 2, un: '%' },
+        { k: 'der', nome: 'Deriva (respira no meio)', min: -20, max: 20, step: 0.5, def: 0, un: '%' },
         { k: 'cx', nome: 'Centro X', min: 0, max: 100, step: 0.5, def: 50, un: '%' },
         { k: 'cy', nome: 'Centro Y', min: 0, max: 100, step: 0.5, def: 45, un: '%' },
         // borra só quando o zoom anda rápido: média de instantes vizinhos dentro do obturador (como o After)
-        { k: 'mb', nome: 'Desfoque de movimento', tipo: 'bool', def: 0 },
+        { k: 'mb', nome: 'Desfoque de movimento', tipo: 'bool', def: 1 },
         { k: 'obt', nome: 'Obturador', min: 0, max: 200, step: 5, def: 100, un: '%' },
     ],
     neutro: v => !(v.z > 100.01),
@@ -57,7 +57,7 @@ function veAzEscala(v, u, D) {
         const x = ent > 1e-4 ? cl(u / ent) : 1;
         let e;
         if (+v.mola) e = 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2;
-        else { const k = 1 + (+v.suav || 0) / 100 * 11; e = (1 - 2 ** (-k * x)) / (1 - 2 ** -k); }
+        else e = x * x * x * (x * (x * 6 - 15) + 10);   // smootherstep: entrada e saída suaves, sem arrancar
         return 1 + (z - 1) * e;
     }
     if (u > D - sai) {
@@ -132,8 +132,7 @@ function veAzPlano(m, opc, ultimos) {
     const [zs, zc] = VE_AZ_ZOOM[opc.forca] || VE_AZ_ZOOM.media;
     let est = opc.estilo;
     if (est === 'smart') {
-        est = m.forte && m.D <= 2.2 ? 'seco' : m.D >= 2.2 ? 'empurra' : 'suave';
-        if (ultimos.length >= 2 && ultimos.slice(-2).every(x => x === est)) est = est === 'seco' ? 'suave' : 'seco';   // sem 3 iguais
+        est = m.D >= 2.2 ? 'empurra' : 'suave';   // smart nunca dá punch seco: aproxima leve, fica, volta suave
     }
     let st, en, v;
     if (est === 'seco') {   // punch-in: entra no corte junto com a palavra e sai no corte
@@ -142,11 +141,11 @@ function veAzPlano(m, opc, ultimos) {
     } else if (est === 'empurra') {   // frase longa: empurrão lento que acompanha a frase inteira
         st = m.st - 0.2; en = m.en + 0.15;
         const D = en - st;
-        v = { z: zs, ent: +Math.min(D * 0.7, 3).toFixed(2), sai: +Math.min(0.45, D * 0.2).toFixed(2), suav: 30, mola: 0, der: 1.5 };
+        v = { z: zs, ent: +Math.min(D * 0.6, 2.4).toFixed(2), sai: +Math.min(1.5, D * 0.35).toFixed(2), suav: 80, mola: 0, der: 0 };
     } else {   // suave: chega na palavra e respira
-        st = m.st - 0.3; en = Math.max(m.en + 0.2, st + 1.3);
+        st = m.st - 0.6; en = Math.max(m.en + 0.8, st + 3.5);   // fica um tempo perto
         const D = en - st;
-        v = { z: zs, ent: +Math.min(0.7, D * 0.45).toFixed(2), sai: +Math.min(0.5, D * 0.3).toFixed(2), suav: 75, mola: m.pergunta ? 1 : 0, der: 2.5 };
+        v = { z: zs, ent: +Math.min(1.6, D * 0.4).toFixed(2), sai: +Math.min(1.5, D * 0.35).toFixed(2), suav: 80, mola: 0, der: 0 };
     }
     // não atravessa um corte do vídeo de baixo (o rosto muda de lugar na outra cena)
     const cortes = VE.clips.filter(c => !veIsAudio(c) && !veIsAdj(c) && !veIsTexto(c)).flatMap(c => [c.st, veEnd(c)]);
@@ -177,7 +176,11 @@ async function veAzGerar(opc = veAzOpc()) {
         const momentos = veAzMomentos(opc);
         if (!momentos.length) { veToast('Autozoom: nenhum momento de ênfase encontrado'); return []; }
         const ult = [];
-        const planos = momentos.map(m => { const p = veAzPlano(m, opc, ult); ult.push(p.est); return p; }).filter(p => p.en - p.st >= 0.5);
+        let planos = momentos.map(m => { const p = veAzPlano(m, opc, ult); ult.push(p.est); return p; }).filter(p => p.en - p.st >= (opc.estilo === 'smart' ? 2.5 : 0.5));
+        // zooms colados (vão < 1,5 s) viram um só: nada de abrir e fechar em sequência
+        // smart: entre um zoom e outro, pelo menos 3 s em plano normal (sem vai e volta)
+        if (opc.estilo === 'smart') planos = planos.reduce((o, p) => { const a = o[o.length - 1]; if (!a || p.st - a.en >= 3) o.push(p); return o; }, []);
+        planos = planos.reduce((o, p) => { const a = o[o.length - 1]; if (a && p.st - a.en < 1.5 && p.en - a.st < 9) { a.en = Math.max(a.en, p.en); a.v.ent = +Math.min(a.v.ent || 0.8, 1.0).toFixed(2); a.v.sai = 0.8; a.est = a.est === 'seco' ? 'suave' : a.est; } else o.push(p); return o; }, []);
         // rosto de cada momento (no meio do zoom): o zoom vai para ele
         const api = window.pywebview && window.pywebview.api;
         const ped = planos.map(p => { const t = (p.st + p.en) / 2, c = veAzClipeEm(t), m = c && veMediaOf(c); return m && m.path && m.kind === 'video' ? [m.path, veSrcAt(c, t)] : [null, 0]; });

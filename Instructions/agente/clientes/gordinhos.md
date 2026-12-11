@@ -6,6 +6,14 @@ Contato: Alessandro Barbosa ("Ale"). Pacote mensal desde nov/2026; escopo e past
 Conteúdo: prova social e considerações para atrair clientes que levam o carro à oficina. NÃO é a Oficina Produtiva (cursos para donos de oficina) e não tem a Capricho Imports como tema: não misturar (ver `oficina-produtiva.md`).
 Pasta: `01 - CLIENTES/ALESSANDRO BARBOSA/BOSCH GORDINHOS`. Cards: `PAUTAS/<ano>/<mm> - <MÊS>/`. Sistema: `panda.py ... --cliente Gordinhos`.
 
+## Contatos e presença (usar em legenda, CTA e rodapé de arte)
+- Endereço: Av. Ralf Bolli, 351 (usado nas peças de dez/2026; a fachada na foto mostra 381: confirmar com o Pailer).
+- Instagram: A PREENCHER (@ e link).
+- Google Meu Negócio: A PREENCHER (link do perfil/mapa).
+- Site: A PREENCHER.
+- WhatsApp/telefone de agendamento: A PREENCHER.
+Campo vazio: perguntar ao Pailer e gravar aqui antes de entregar; nunca inventar.
+
 ## Material pelo WhatsApp
 Conversa "Alessandro Barbosa". MP4 como arquivo: `wa.py arquivo --nome`. Vídeo comum: `wa.py midia --tipo video --duracao`.
 O mesmo vídeo pode vir nas duas formas: compare a duração e use o arquivo (1080x1920; o comum vem 478x850).
@@ -20,6 +28,9 @@ Projeto modelo: card `11 - NOVEMBRO/01 - REELS - UPGRADE DO TROCADOR DE CALOR`. 
 - Trilha: rock suave do Epidemic, com guitarras e nada pesado (nota de 2026-11-06; o Upgrade usou lofi). -21 dB na fala, -5 dB na finalização. Voz -6 dB: as gravações dele vêm muito altas.
 - Finalização: frascos desfocados, brasão grande (sc 44, y 900), whoosh + impacto, 3,4 s.
 - Trilhas de vídeo: 0 fala, 1 apoio, 2 zoom, 3 cor, 4 transição, 5 brasão, 6 tarja, 7 brasão da tarja.
+
+## GC padrão (MOGRT, 05/12/2026) — usar sempre
+Pasta `BOSCH GORDINHOS/01 - IDENTIDADE VISUAL/03 - MOTION/`: `GORDINHOS - DESTAQUE.mogrt` (campo Texto; brasão sem ícones girando lento + caixa azul abrindo, y 1280, acima da legenda, 3,5 s) e `GORDINHOS - GC NOME.mogrt` (Nome, Cargo; apresentação da pessoa). Gerador: `tools/agente/gc_gordinhos_mogrt.py`; inserir: `tools/agente/mogrt_inserir.py` (ou no roteiro `gc_mogrt`/`destaque_mogrt`). Brasão: `03 - MOTION/brasao_sem_icones.png`. Estreou no Kit Upgrade (Solução Definitiva, 17,5 s).
 
 ## Não usar
 `01 - ASSETS/Base de texto gordinhos.mogrt`: no Kanivete 1.2.441 sai fundo preto opaco, sem a pílula (11 avisos na importação). Use a tarja nativa acima.

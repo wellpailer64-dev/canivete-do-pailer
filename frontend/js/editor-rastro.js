@@ -179,6 +179,8 @@ function veRtParar() {
 }
 
 function veOnRastro(ev) {
+    // rastreamento da janela do Luz e Cor (editor-lc.js) usa o mesmo rastreador
+    if (ev && String(ev.job || '').startsWith('lcmk')) { if (typeof veLcOnRastro === 'function') veLcOnRastro(ev); return; }
     const j = VERT.job;
     if (!j || ev.job !== j.id) return;
     if (ev.stage === 'q') {

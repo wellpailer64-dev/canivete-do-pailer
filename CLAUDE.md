@@ -21,6 +21,7 @@ Comece em `Instructions/agente/fluxo-peca-cliente.md`; fichas em `Instructions/a
 ## Trabalhar barato
 - Lições do harness (erro repetido → caminho mais barato, por categoria): `D:\Kanivete\Plugins\kanicode\docs\LICOES.md`; nova: `licoes.py nova CATEGORIA "lição" "caminho" "palavras"`.
 - Antes de escrever script: `Instructions/agente/ferramentas-repetitivas.md` (gatilho → comando). Assistir vídeo, ler e baixar do WhatsApp, ajustar e conferir já têm ferramenta.
+- Celular (Android, ADB): NUNCA `adb shell input`/`uiautomator` cru nem tela por imagem para navegar. Usar `py -3.13 "D:/Kanivete/Plugins/kaniadb/celular.py"`: `abrir PACOTE`, `textos`, `ir "TEXTO"` (toca pelo rótulo), `voltar`, `rolar cima|baixo`, `digitar "txt"`, `atual`. Gatilho: qualquer pedido de mexer no celular ou em app do celular. Captura (`--captura`) só para conferir.
 - Editar: `py -3.13 tools/patch.py mudancas.patch` (`@@ arquivo`, `<<<` velho `===` novo `>>>`; um @@ por bloco).
 - Achar: `py -3.13 tools/mapa_codigo.py vetor|imagem|editor --busca termo` antes de grep ou ler arquivo.
 - App aberto do usuário: `py -3.13 tools/aplicar.py frontend/js/x.js [--py]` depois de cada mudança, sem recarregar. `tools/recarregar.py` só no app de teste.

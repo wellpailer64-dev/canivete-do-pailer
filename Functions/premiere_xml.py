@@ -33,7 +33,7 @@ _LUMETRI = [  # (id, nome, chave do Luz e Cor, padrão)
     (26, "Intensity", None, 100), (28, "Faded Film", "fade", 0), (29, "Sharpen", "sharp", 0), (30, "Vibrance", "vib", 0),
     (31, "Saturation", None, 100), (33, "Tint Balance", None, 0), (50, " ", None, True), (51, "Amount", "vig", 0),
     (52, "Midpoint", None, 50), (53, "Roundness", None, 0), (54, "Feather", None, 50)]
-_LC_SEM_LUMETRI = ("cv", "cw", "hc", "ls", "lm", "lh", "lo", "hue", "clar")
+_LC_SEM_LUMETRI = ("cv", "cw", "hc", "ls", "lm", "lh", "lo", "hue", "clar", "tex", "hrec", "sabr", "cl", "lutm", "mask", "mk", "mkx", "mky", "mkw", "mkh", "mkf", "mki", "mkr", "mkt", "qk", "qn", "qni", "qcb", "qcw", "qb", "cin", "cout", "cexp") + tuple(f"hz{z}{c}" for z in "dslh" for c in "etg")
 _FX_NOMES = {"key": "Chroma Key", "lc": "Luz e Cor", "blur": "Desfoque"}
 
 

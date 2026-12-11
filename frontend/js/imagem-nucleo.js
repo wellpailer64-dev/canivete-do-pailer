@@ -964,6 +964,7 @@ function ieComporAjuste(ctx, L, R, o, prof) {
     let img;
     try { img = ctx.getImageData(x0, y0, R.w, R.h); } catch (e) { return; }
     if (L.ajuste.t === 'cameraRaw') { if (typeof ieCrAjusteImg === 'function') ieCrAjusteImg(img, L, { x: R.x, y: R.y }); }   // imagem-cameraraw.js
+    else if (L.ajuste.t === 'lente') { if (typeof ieLenteAjusteImg === 'function') ieLenteAjusteImg(img, L, { x: R.x, y: R.y }); }   // imagem-filtros.js
     else ieAjustar(img.data, L.ajuste);
     const mask = L.m && !L.m.desativada ? L.m : null;
     if (!mask && L.op >= 1 && (L.bm === 'NORMAL' || !L.bm)) { ctx.putImageData(img, x0, y0); return; }
@@ -1004,7 +1005,7 @@ function ieComporPedaco(doc, R) {
     IE._fundoComp = ieTodas(doc).some(L => L.vazamento && L.vazamento !== 'nenhum') ? ieFundoDoc(doc) : null;
     // camada de ajuste que olha os vizinhos (Camera Raw com Claridade, Névoa...): compõe a região com uma margem
     // num canvas à parte e copia só o miolo (senão a borda da região sai diferente e aparece a emenda)
-    const M = typeof ieCrMargemDoc === 'function' ? ieCrMargemDoc(doc) : 0, R2 = M && ieRInter(ieRInt({ x: R.x - M, y: R.y - M, w: R.w + 2 * M, h: R.h + 2 * M }), ieRDoc(doc));
+    const M = (typeof ieCrMargemDoc === 'function' ? ieCrMargemDoc(doc) : 0) + (typeof ieMargemAjustes === 'function' ? ieMargemAjustes(doc) : 0), R2 = M && ieRInter(ieRInt({ x: R.x - M, y: R.y - M, w: R.w + 2 * M, h: R.h + 2 * M }), ieRDoc(doc));
     if (R2 && (R2.w > R.w || R2.h > R.h)) {
         const t = ieCanvas(R2.w, R2.h), tc = ieCtx(t);
         tc.setTransform(1, 0, 0, 1, -R2.x, -R2.y);
@@ -1037,8 +1038,8 @@ function ieCongAlvos() {
     const m = IE.mov;
     return m && m.alvos && !m.flut && !m.caixa && !m.transf ? m.alvos : null;
 }
-function ieGrupoPlano(L) {   // grupo que se desenha como se os filhos estivessem soltos na lista de cima
-    return L.tipo === 'grupo' && L.visivel && L.bm === 'PASS_THROUGH' && L.op >= 1 && !(L.m && !L.m.desativada) && !(!L.fxOculto && ieTemFx(L.fx));
+function ieGrupoPlano(L) {   // (prancheta nunca: recorta no retângulo dela) grupo que se desenha como se os filhos estivessem soltos na lista de cima
+    return L.tipo === 'grupo' && !L.prancheta && L.visivel && L.bm === 'PASS_THROUGH' && L.op >= 1 && !(L.m && !L.m.desativada) && !(!L.fxOculto && ieTemFx(L.fx));
 }
 // a lista não depende do que está embaixo dela (pode ser composta à parte e posta por cima)
 function ieListaIndep(lista) {
@@ -1151,7 +1152,7 @@ function ieQuadroPedir() {
 // ~30 ms por quadro, o que mudou por último primeiro. O custo vem medido (ms por megapixel de cada composição).
 const IE_FILA_BLOCO = 512, IE_FILA_ORC = 30;
 function ieCompCaro(doc, R) {
-    const custo = doc._msMP != null ? doc._msMP : (typeof ieCrMargemDoc === 'function' && ieCrMargemDoc(doc) ? 250 : 0);
+    const custo = doc._msMP != null ? doc._msMP : (typeof ieCrMargemDoc === 'function' && (ieCrMargemDoc(doc) || (typeof ieMargemAjustes === 'function' && ieMargemAjustes(doc))) ? 250 : 0);
     return R.w * R.h / 1e6 * custo > 60;
 }
 function ieCompMedir(doc, R, ms) {
