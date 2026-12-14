@@ -107,7 +107,8 @@ function vePinDeformar(a, v, env) {
     const P = pares.map(([p]) => [p[0] * q + ox, p[1] * q + oy]), Q = pares.map(([, s]) => [s[0] * q + ox, s[1] * q + oy]);
     const G = vePinGl();
     if (!G) return a;
-    const N = Math.max(8, Math.min(64, Math.round(v.malha || 32)));
+    // células de ~20 px no lado maior (linhas retas, como o microfone, curvam sem quebras); malha = mínimo
+    const N = Math.max(8, Math.min(120, Math.max(Math.round(v.malha || 32), Math.ceil(Math.max(W, H) / 20))));
     const nx = W >= H ? N : Math.max(4, Math.round(N * W / H)), ny = H >= W ? N : Math.max(4, Math.round(N * H / W));
     const al = vePinExpoente(v);
     const pos = new Float32Array((nx + 1) * (ny + 1) * 2), uv = new Float32Array(pos.length);
@@ -311,19 +312,31 @@ function vePinPointer(e) {
     VEPIN.sel = { c: o, j };
     const f = vePinFx(o), p0 = vePinLista(o, f)[j], l0 = veMoLocalPt(c, pt);
     const scr = $ve('ve-screen'), win = scr.ownerDocument.defaultView;
-    const move = ev => {
-        const l = veMoLocalPt(c, veTxPontoQuadro(ev)), dx = l.x - l0.x, dy = l.y - l0.y;
+    // arrasto leve: um desenho por quadro de tela (os movimentos do mouse no meio se juntam) e prévia em
+    // meia resolução só enquanto arrasta; ao soltar volta à resolução escolhida e redesenha inteiro
+    const res0 = VEM.res || 1;
+    let ult = null, raf = 0, arrastou = false;
+    const aplicar = () => {
+        raf = 0;
+        if (!ult) return;
+        const l = veMoLocalPt(c, veTxPontoQuadro(ult)), dx = l.x - l0.x, dy = l.y - l0.y;
+        ult = null;
         if (!hist) { if (Math.hypot(dx, dy) < 0.5) return; vePushHistory(); hist = true; }
+        if (!arrastou) { arrastou = true; if (res0 > 0.5) VEM.res = 0.5; VEKL.grupos.add(vePinChave(f, j, 'x')); }
         vePinPorKf(o, vePinChave(f, j, 'x'), p0.x + dx);
         vePinPorKf(o, vePinChave(f, j, 'y'), p0.y + dy);
-        VEKL.grupos.add(vePinChave(f, j, 'x'));
         veCacheInvalidate();
         veDrawMonitor();
     };
+    const move = ev => { ult = ev; if (!raf) raf = win.requestAnimationFrame(aplicar); };
     const up = () => {
         win.removeEventListener('pointermove', move);
         win.removeEventListener('pointerup', up);
+        if (raf) { win.cancelAnimationFrame(raf); raf = 0; }
+        if (ult) aplicar();
+        VEM.res = res0;
         VEFX.key = ''; VEKL.chave = '';
+        veCacheInvalidate();
         veRefresh();
     };
     win.addEventListener('pointermove', move);
