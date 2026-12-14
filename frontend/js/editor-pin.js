@@ -1,7 +1,8 @@
 // =========================================================
 // Vídeo Kanivete — Pin de marionete (Puppet Pin do After Effects, mais simples de mexer)
 //   Ferramenta Pin (grupo da Máscara): clique na imagem põe um pino; arrastar o pino anima (◆ na agulha, sempre);
-//   Alt+clique no pino apaga. Com a Seleção também dá para arrastar os pinos.
+//   Shift+clique no pino apaga. Alt+arrastar no pino abre a ÁREA FIXA (círculo amarelo): tudo dentro dela anda e
+//   gira inteiro com o pino, sem deformar (uma cabeça inteira presa com um pino só). Com a Seleção também arrasta.
 //   Cada pino vira UMA faixa na timeline ("Pin 1", "Pin 2"...), abaixo da camada, como Posição/Escala.
 //   Loop: repete o movimento feito. Inteligente: se o fim volta ao começo, repete em ciclo; se não, vai e volta.
 //   Deformação: mínimos quadrados móveis rígidos (MLS rigid, Schaefer 2006) numa malha desenhada em WebGL:
@@ -16,7 +17,7 @@ const VEPIN = { sel: null, gl: null, drag: null };
 Object.assign(VE_FX, {
     mo_pin: {
         nome: 'Pin de marionete', cat: 'Distorcer', tag: 'Puppet Pin', soDesenho: true, loopKf: true,
-        nota: 'Ferramenta Pin (grupo da Máscara): clique na imagem para pôr pinos · arraste um pino para animar · Alt+clique apaga o pino · pinos parados seguram a imagem',
+        nota: 'Ferramenta Pin (grupo da Máscara): clique na imagem para pôr pinos · arraste um pino para animar · Shift+clique apaga o pino · Alt+arrastar no pino (direita/esquerda) abre/fecha a área fixa: o que está dentro não deforma',
         params: [
             { k: 'loop', nome: 'Loop (repete o movimento)', tipo: 'bool', def: 0 },
             { k: 'alc', nome: 'Alcance dos pinos', min: 0, max: 100, step: 1, def: 45, un: '%', dica: 'Baixo: cada pino mexe só perto dele · Alto: o movimento se espalha pela imagem' },
@@ -26,7 +27,7 @@ Object.assign(VE_FX, {
                 { k: `p${j + 1}y`, nome: `Pin ${j + 1} Y`, min: -100000, max: 100000, step: 0.1, def: 0, un: 'px', oculto: true },
             ]).flat(),
         ],
-        extra: ['pins'],
+        extra: ['pins', 'raios'],
         neutro: v => !vePinPares(v).some(([p, q]) => Math.abs(p[0] - q[0]) > 0.01 || Math.abs(p[1] - q[1]) > 0.01),
         margem: v => { let m = 0; vePinPares(v).forEach(([p, q]) => { m = Math.max(m, Math.hypot(q[0] - p[0], q[1] - p[1])); }); return m * 1.15 + 4; },
         draw(a, v, env) { return vePinDeformar(a, v, env); },
@@ -74,6 +75,41 @@ function vePinMls(vx, vy, P, Q, a) {
 }
 const vePinExpoente = v => 2.2 - 1.6 * Math.max(0, Math.min(100, v.alc ?? 45)) / 100;
 
+// Giro (cos, sin) que melhor leva os outros pinos em volta do pino i (MLS rígido centrado nele)
+function vePinGiro(P, Q, i, a) {
+    let rr = 0, ri = 0;
+    for (let k = 0; k < P.length; k++) {
+        if (k === i) continue;
+        const ax = P[k][0] - P[i][0], ay = P[k][1] - P[i][1], bx = Q[k][0] - Q[i][0], by = Q[k][1] - Q[i][1];
+        const w = 1 / Math.pow(Math.max(1e-8, ax * ax + ay * ay), a);
+        rr += w * (ax * bx + ay * by); ri += w * (ax * by - ay * bx);
+    }
+    const m = Math.hypot(rr, ri);
+    return m < 1e-12 ? [1, 0] : [rr / m, ri / m];
+}
+// Áreas fixas: [{i, r, c, s}] dos pinos com raio > 0 (r no mesmo espaço de P)
+function vePinZonas(P, Q, R, a) {
+    const z = [];
+    (R || []).forEach((r, i) => { if (r > 0.5 && i < P.length) { const [c, s] = vePinGiro(P, Q, i, a); z.push({ i, r, c, s }); } });
+    return z;
+}
+// MLS + áreas fixas: dentro do raio = rígido com o pino; borda de 35% do raio mistura suave com o MLS
+function vePinMapa(vx, vy, P, Q, a, Z) {
+    const m = vePinMls(vx, vy, P, Q, a);
+    if (!Z || !Z.length) return m;
+    let sw = 0, sx = 0, sy = 0;
+    for (const z of Z) {
+        const dx = vx - P[z.i][0], dy = vy - P[z.i][1], d = Math.hypot(dx, dy), b = z.r * 0.35;
+        if (d >= z.r + b) continue;
+        let w = d <= z.r ? 1 : 1 - (d - z.r) / b;
+        w = w * w * (3 - 2 * w);
+        sw += w; sx += w * (z.c * dx - z.s * dy + Q[z.i][0]); sy += w * (z.c * dy + z.s * dx + Q[z.i][1]);
+    }
+    if (sw <= 0) return m;
+    const t = Math.min(1, sw);
+    return [m[0] * (1 - t) + (sx / sw) * t, m[1] * (1 - t) + (sy / sw) * t];
+}
+
 // ── WebGL: malha texturizada (rápida e sem emendas) ──
 function vePinGl() {
     if (VEPIN.gl) return VEPIN.gl;
@@ -110,11 +146,11 @@ function vePinDeformar(a, v, env) {
     // células de ~20 px no lado maior (linhas retas, como o microfone, curvam sem quebras); malha = mínimo
     const N = Math.max(8, Math.min(120, Math.max(Math.round(v.malha || 32), Math.ceil(Math.max(W, H) / 20))));
     const nx = W >= H ? N : Math.max(4, Math.round(N * W / H)), ny = H >= W ? N : Math.max(4, Math.round(N * H / W));
-    const al = vePinExpoente(v);
+    const al = vePinExpoente(v), Z = vePinZonas(P, Q, (v.raios || []).map(r => (r || 0) * q), al);
     const pos = new Float32Array((nx + 1) * (ny + 1) * 2), uv = new Float32Array(pos.length);
     let n = 0;
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-        const x = W * i / nx, y = H * j / ny, r = vePinMls(x, y, P, Q, al);
+        const x = W * i / nx, y = H * j / ny, r = vePinMapa(x, y, P, Q, al, Z);
         pos[n] = r[0]; pos[n + 1] = r[1]; uv[n] = i / nx; uv[n + 1] = j / ny; n += 2;
     }
     const idx = new Uint16Array(nx * ny * 6);
@@ -178,9 +214,9 @@ function vePinGarantirFx(c) {
 function vePinRepouso(c, f, x, y) {
     const v = veFxValues(f, c), pares = vePinPares(v);
     if (!pares.length) return [x, y];
-    const P = pares.map(([p]) => p), Q = pares.map(([, s]) => s), al = vePinExpoente(v);
+    const P = pares.map(([p]) => p), Q = pares.map(([, s]) => s), al = vePinExpoente(v), Z = vePinZonas(P, Q, v.raios, al);
     let rx = x, ry = y;
-    for (let n = 0; n < 12; n++) { const d = vePinMls(rx, ry, P, Q, al); rx += x - d[0]; ry += y - d[1]; }
+    for (let n = 0; n < 16; n++) { const d = vePinMapa(rx, ry, P, Q, al, Z); rx += x - d[0]; ry += y - d[1]; }
     return [rx, ry];
 }
 
@@ -204,6 +240,7 @@ function vePinApagar(c, j) {
     vePushHistory();
     const pins = (f.v.pins || []).slice(), n = pins.length, v = { ...f.v }, k = { ...(c.k || {}) };
     pins.splice(j, 1);
+    if (Array.isArray(v.raios)) { v.raios = v.raios.slice(); v.raios.splice(j, 1); }
     for (let i = j; i < n; i++) ['x', 'y'].forEach(e => {
         const de = vePinChave(f, i + 1, e), para = vePinChave(f, i, e);
         v[`p${i + 1}${e}`] = i + 1 < n ? f.v[`p${i + 2}${e}`] : 0;
@@ -255,9 +292,20 @@ function vePinOverlay(ctx, pv) {
     const q = veTxQuadroTela(), tela = pv / q.s, M = veMoMundo(c), o = c._o || c;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const raios = (f.v && f.v.raios) || [], esc = Math.hypot(M.a, M.b) * pv;
     vePinLista(c, f).forEach(p => {
         const r = M.transformPoint({ x: p.x, y: p.y }), x = r.x * pv, y = r.y * pv;
         const sel = VEPIN.sel && VEPIN.sel.c === o && VEPIN.sel.j === p.j;
+        const ra = (raios[p.j] || 0) * esc;
+        if (ra > 1) {   // área fixa: traço fino amarelo
+            ctx.beginPath();
+            ctx.arc(x, y, ra, 0, Math.PI * 2);
+            ctx.lineWidth = (sel ? 1.4 : 1) * tela;
+            ctx.strokeStyle = sel ? 'rgba(255,212,0,.95)' : 'rgba(255,212,0,.5)';
+            ctx.setLineDash(VEPIN.raio && sel ? [] : [4 * tela, 3 * tela]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
         const anim = veKfOn(c, vePinChave(f, p.j, 'x')) && c.k[vePinChave(f, p.j, 'x')].length > 1;
         ctx.beginPath();
         ctx.arc(x, y, (sel ? 6 : 5) * tela, 0, Math.PI * 2);
@@ -298,7 +346,9 @@ function vePinPointer(e) {
     if (veLocked(c)) { veAvisoBloqueio(); return; }
     if (!veInClip(c)) { veToast('Leve a agulha para dentro do clipe'); return; }
     const o = c._o || c;
-    if (alvo && e.altKey) { vePinApagar(o, alvo.j); VEFX.key = ''; VEKL.chave = ''; veCacheInvalidate(); veRefresh(); return; }
+    if (alvo && e.shiftKey) { vePinApagar(o, alvo.j); VEFX.key = ''; VEKL.chave = ''; veCacheInvalidate(); veRefresh(); return; }
+    if (alvo && e.altKey) return vePinRaioArrasto(e, c, o, alvo);
+    if (e.altKey || e.shiftKey) return;
     let j = alvo ? alvo.j : null, hist = false;
     if (j == null) {
         const l = veMoLocalPt(c, pt);
@@ -344,6 +394,40 @@ function vePinPointer(e) {
     veDrawMonitor();
 }
 
+// Alt+arrastar no pino: direita abre a área fixa, esquerda fecha até o pino (raio em px da mídia, repouso)
+function vePinRaioArrasto(e, c, o, alvo) {
+    const f = alvo.f, j = alvo.j, scr = $ve('ve-screen'), win = scr.ownerDocument.defaultView;
+    const M = veMoMundo(c), q = veTxQuadroTela(), esc = Math.hypot(M.a, M.b) * q.s || 1;   // px de tela por px da mídia
+    const r0 = ((f.v.raios || [])[j]) || 0, x0 = e.clientX, res0 = VEM.res || 1;
+    let hist = false, raf = 0, ult = null;
+    VEPIN.sel = { c: o, j }; VEPIN.raio = true;
+    const aplicar = () => {
+        raf = 0;
+        if (!ult) return;
+        const r = Math.max(0, Math.round(r0 + (ult.clientX - x0) / esc));
+        ult = null;
+        if (!hist) { vePushHistory(); hist = true; if (res0 > 0.5) VEM.res = 0.5; }
+        o.fx = o.fx.map(z => { if (z.id !== f.id) return z; const rs = (z.v.raios || []).slice(); while (rs.length < (z.v.pins || []).length) rs.push(0); rs[j] = r; return { ...z, v: { ...z.v, raios: rs } }; });
+        veCacheInvalidate();
+        veDrawMonitor();
+        veToast(r ? `${veT('Área fixa do')} ${veT('Pin')} ${j + 1}: ${r} px` : `${veT('Pin')} ${j + 1}: ${veT('sem área fixa')}`);
+    };
+    const move = ev => { ult = ev; if (!raf) raf = win.requestAnimationFrame(aplicar); };
+    const up = () => {
+        win.removeEventListener('pointermove', move);
+        win.removeEventListener('pointerup', up);
+        if (raf) { win.cancelAnimationFrame(raf); raf = 0; }
+        if (ult) aplicar();
+        VEM.res = res0; VEPIN.raio = false;
+        VEFX.key = '';
+        veCacheInvalidate();
+        veRefresh();
+    };
+    win.addEventListener('pointermove', move);
+    win.addEventListener('pointerup', up);
+    veDrawMonitor();
+}
+
 // botão da timeline: liga/desliga a ferramenta Pin
 function vePinBotao() { veSetTool(VE.tool === 'pin' ? 'select' : 'pin'); }
 function vePinBotaoSync() { const b = $ve('ve-tl-pin'); if (b) b.classList.toggle('on', VE.tool === 'pin'); }
@@ -367,7 +451,7 @@ function vePinIniciar() {
     }
     if (typeof VE_FERR !== 'undefined') {
         const g = VE_FERR.find(x => x.some(f => f.id === 'mascara'));
-        if (g && !g.some(f => f.id === 'pin')) g.push({ id: 'pin', ic: 'i-magnet', nome: 'Pin de marionete (clique: pino · arraste: anima · Alt+clique: apaga)', tecla: '' });
+        if (g && !g.some(f => f.id === 'pin')) g.push({ id: 'pin', ic: 'i-magnet', nome: 'Pin de marionete (clique: pino · arraste: anima · Shift+clique: apaga · Alt+arrastar: área fixa)', tecla: '' });
         if (typeof veFerrRender === 'function') veFerrRender();
     }
     if (typeof veFerrRender === 'function' && !veFerrRender._pin) {
