@@ -654,3 +654,11 @@ Seção "Rodas HDR (zonas)": Escuro, Sombra, Luz, Realce, cada uma com exposiç�
 ### Luz e Cor: contorno da janela no monitor e fidelidade em vídeo log
 `editor-lc.js` (fim, `veLcMk*`): com o painel Luz e Cor aberto e o nó com máscara, o monitor desenha a forma (linha cheia, tracejado = início da suavidade, alças laterais = largura/altura, bolinha = giro com Shift de 15°, dentro = mover), chamada em `veTfDesenhar` (editor-transform.js). Vale em camada de ajuste e com rastreamento.
 Fidelidade (S-Log3 Sony 4K 10-bit full range, 2026-12-10): prévia × export erro médio 1,5/255 (era 8,3, esverdeado). Correções: proxy com `out_range=tv` + marca de cor (`gerar_proxy`, `_gerar_proxy_parcial`; proxy antigo em faixa cheia é refeito em `_proxy_integro`); quadro do original (`main.ve_quadro_original`) em PNG via rgb48 com a matriz da fonte; clipe com Luz e Cor exporta em `rgba64le` até a LUT (+~30% de tempo). Conferir cor SEMPRE contra a conta BT.709 exata do YUV cru (`D:/Kanivete/Testes/scripts/lcq_cmp2.py`): o atalho 10→8 bits do ffmpeg (7 e 8.1) erra ~1 ponto e o log multiplica por ~3.
+
+## Pin de marionete (Puppet Pin) — frontend/js/editor-pin.js
+Efeito `mo_pin` (soDesenho, exporta como camada desenhada). Ferramenta `pin` no grupo da Máscara: clique põe pino,
+arrastar grava ◆ na agulha (sempre animado, interp. 'ease'), Alt+clique apaga; com a Seleção arrasta pinos.
+Repouso em `f.v.pins`, posição em params ocultos `p<N>x/y` (até 12) → `c.k['fx.<id>.p<N>x']`; timeline mostra uma
+faixa "Pin N" (x+y) via `vePinGrupo` em `veMoGrupo`. Loop (`f.v.loop`, `loopKf`): ciclo se o fim volta ao começo,
+senão vai-e-volta (`vePinLoopT`, chamado em `veFxValues`). Deformação MLS rígido em malha WebGL (`vePinDeformar`).
+API: `VEPIN_API.pino(ref,x,y) / mover(ref,j,x,y) / apagar / loop / lista`.

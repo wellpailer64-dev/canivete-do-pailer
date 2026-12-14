@@ -142,6 +142,8 @@ function veMoValor(c, chave, T = VE.playhead) {
 
 // Grupo da faixa de quadros-chave (editor-keyframes.js) de uma propriedade do motion
 function veMoGrupo(g, c = typeof veKlDono === 'function' ? veKlDono() : null) {
+    const pin = typeof vePinGrupo === 'function' ? vePinGrupo(g, c) : null;   // Pin de marionete: x e y numa faixa só
+    if (pin) return pin;
     const k = veMoChave(g);
     if (!k) return null;
     let nome = g, d = { un: '', min: -1e9, max: 1e9, passo: 1, casas: 1 };
@@ -156,7 +158,8 @@ function veMoGrupo(g, c = typeof veKlDono === 'function' ? veKlDono() : null) {
 }
 // Grupos animados do clipe (para as faixas e o U)
 function veMoGruposDe(c) {
-    return Object.keys((c && c.k) || {}).filter(k => veMoChave(k) && veKfOn(c, k)).map(k => veMoGrupo(k, c)).filter(Boolean);
+    return Object.keys((c && c.k) || {}).filter(k => veMoChave(k) && veKfOn(c, k) && !(typeof vePinEhY === 'function' && vePinEhY(c, k)))
+        .map(k => veMoGrupo(k, c)).filter(Boolean);
 }
 const veMoAnimado = (c, chave) => veKfOn(c, chave);
 

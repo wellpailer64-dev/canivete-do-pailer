@@ -410,9 +410,10 @@ body.ve-focus .content-area { padding: 10px; overflow: hidden; }
 .ve-zoom { display: flex; align-items: center; gap: 4px; }
 .ve-zoom input[type=range] { width: 130px; accent-color: var(--ve-accent); }
 
-.ve-tl-body { display: grid; grid-template-columns: 100px minmax(0, 1fr); flex: 1; min-height: 0; }
+.ve-tl-body { display: grid; grid-template-columns: 136px minmax(0, 1fr); flex: 1; min-height: 0; }
 .ve-tl-heads { background: var(--ve-panel-2); border-right: 1px solid var(--ve-line); display: flex; flex-direction: column; min-height: 0; }
-.ve-head-ruler { height: 40px; flex-shrink: 0; border-bottom: 1px solid var(--ve-line); display: flex; align-items: center; justify-content: center; gap: 1px; padding: 0 2px; }
+.ve-head-ruler { height: 40px; flex-shrink: 0; border-bottom: 1px solid var(--ve-line); display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 4px; }
+.ve-head-ruler #ve-tl-pin:not(.on) { opacity: .55; }
 .ve-head-ruler .ve-seg-btn { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; }
 .ve-head-ruler .ve-seg-btn .i { width: 14px; height: 14px; }
 .ve-heads-clip { flex: 1; min-height: 0; overflow: hidden; }

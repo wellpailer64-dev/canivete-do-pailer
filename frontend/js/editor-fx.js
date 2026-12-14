@@ -861,12 +861,14 @@ function veFxOther(a, w, h) { return veFxCanvas(a === VEFX.pool[0] ? 1 : 0, w, h
 // c (opcional): os parâmetros animados do clipe (quadros-chave 'fx.<id>.<parâmetro>', editor-motion.js) no instante T
 function veFxValues(f, c, T) {
     const d = VE_FX[f.t], v = {};
+    // loop dos quadros-chave (Pin de marionete): o tempo dobra dentro do trecho animado (editor-pin.js)
+    const loop = c && c.k && d.loopKf && f.v && f.v.loop && typeof vePinLoopT === 'function';
     d.params.forEach(p => {
         if (p.tipo === 'cor') v[p.k] = f.v && /^#[0-9a-f]{6}$/i.test(f.v[p.k]) ? f.v[p.k] : p.def;
         else v[p.k] = f.v && isFinite(f.v[p.k]) ? +f.v[p.k] : p.def;
         if (c && c.k && p.tipo !== 'cor' && p.tipo !== 'bool' && p.tipo !== 'lista') {
             const ks = c.k[`fx.${f.id}.${p.k}`];
-            if (ks && ks.length) v[p.k] = veKfValue(ks, veSrcAt(c, T == null ? VE.playhead : T));
+            if (ks && ks.length) { const tl = veSrcAt(c, T == null ? VE.playhead : T); v[p.k] = veKfValue(ks, loop ? vePinLoopT(c, f, tl) : tl); }
         }
     });
     (d.extra || []).forEach(k => { v[k] = f.v && f.v[k] != null ? f.v[k] : {}; });
