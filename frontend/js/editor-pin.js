@@ -362,6 +362,9 @@ function vePinIniciar() {
         veFerrRender = function () { const r = orig.apply(this, arguments); vePinBotaoSync(); return r; };
         veFerrRender._pin = true;
     }
+    // o botão pode estar numa janela solta (outro monitor): liga direto à função desta janela
+    const bt = $ve('ve-tl-pin');
+    if (bt) { bt.removeAttribute('onclick'); bt.onclick = vePinBotao; }
     vePinBotaoSync();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', vePinIniciar); else vePinIniciar();
