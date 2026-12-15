@@ -4315,6 +4315,11 @@ def _ca_exprs(ca, tv):
             tam, vel = _num(v.get("tam"), 0, 300) / 100, _num(v.get("vel"), 0, 30)
             if tam > 0 and vel > 0:
                 sc.append(f"(1+{tam:.5f}*(0.5-0.5*cos(2*PI*{vel:.5f}*{tv})))")
+        elif t == "ca_grow":   # Crescer: 1 → fim ao longo do clipe, curva suave (veCaGrow)
+            fim, dur = _num(v.get("fim"), 1, 4), max(0.001, _num(v.get("dur"), 0, 1e6))
+            if fim > 1:
+                x = f"clip({tv}/{dur:.5f},0,1)"
+                sc.append(f"(1+{fim - 1:.5f}*{x}*{x}*(3-2*{x}))")
         elif t == "ca_wig":
             area, vel, r = _num(v.get("area"), 0, 5000), _num(v.get("vel"), 0, 60), _num(v.get("int"), 0, 100) / 100
             if area > 0 and vel > 0:
@@ -4332,6 +4337,8 @@ def _ca_pulso_max(ca):
             v = f.get("v") or {}
             if _num(v.get("vel"), 0, 30) > 0:
                 k *= 1 + _num(v.get("tam"), 0, 300) / 100
+        elif f.get("t") == "ca_grow":
+            k *= max(1.0, _num((f.get("v") or {}).get("fim"), 1, 4))
     return k
 
 

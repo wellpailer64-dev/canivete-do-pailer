@@ -360,6 +360,15 @@ const VE_FX = {
         neutro: v => !(v.tam > 0),
         draw: a => a,
     },
+    // Crescer: a imagem cresce devagar do início ao fim do clipe (curva suave). Nível 1 leve … 5 = dobro do tamanho
+    ca_grow: {
+        nome: 'Crescer', cat: 'Constante', tag: 'Grow', constante: true, soClipe: true,
+        params: [
+            { k: 'niv', nome: 'Nível (1 leve … 5 = dobro)', min: 1, max: 5, step: 1, def: 1, un: '' },
+        ],
+        neutro: v => !(v.niv > 0),
+        draw: a => a,
+    },
     // Básico 3D (Basic 3D do Premiere): gira o quadro no espaço e projeta com perspectiva, dentro do próprio quadro
     b3d: {
         nome: 'Básico 3D', cat: 'Perspectiva', tag: 'Basic 3D',
@@ -433,6 +442,13 @@ function veCaOnda(u, f, r, fase) {
     const a = VE_CA_2PI * f * u;
     return (1 - r) * Math.sin(a + fase) + r * (0.6 * Math.sin(a * 2.37 + fase * 1.7 + 1.3) + 0.4 * Math.sin(a * 4.11 + fase * 2.3 + 2.9));
 }
+// Crescer: fator final de cada nível (5 = dobro) e a curva suave (ease in-out) ao longo do clipe
+const VE_CA_GROW = [1, 1.1, 1.25, 1.45, 1.7, 2];
+const veCaGrowFim = niv => VE_CA_GROW[Math.max(1, Math.min(5, Math.round(niv || 1)))];
+function veCaGrow(v, u, dur) {
+    const x = Math.max(0, Math.min(1, u / Math.max(0.001, dur)));
+    return 1 + (veCaGrowFim(v.niv) - 1) * x * x * (3 - 2 * x);
+}
 const veCaAtivas = c => veFxActive(c).filter(f => VE_FX[f.t].constante);
 // Propriedades do clipe no instante T com o movimento constante somado (só no desenho: o painel mostra as de base)
 function veCaAplicar(c, p, T) {
@@ -443,6 +459,7 @@ function veCaAplicar(c, p, T) {
         const v = veFxValues(f);
         if (f.t === 'ca_rot') q.rot += (v.esq ? -1 : 1) * v.vel * 360 * u;
         else if (f.t === 'ca_pul') q.sc *= 1 + v.tam / 100 * (0.5 - 0.5 * Math.cos(VE_CA_2PI * v.vel * u));
+        else if (f.t === 'ca_grow') q.sc *= veCaGrow(v, u, veEnd(c) - c.st);
         else if (f.t === 'ca_wig') {
             const r = v.int / 100;
             q.x += v.area * veCaOnda(u, v.vel, r, 0.3);
@@ -451,7 +468,10 @@ function veCaAplicar(c, p, T) {
     });
     return q;
 }
-const veCaExport = c => veCaAtivas(c).map(f => ({ t: f.t, v: veFxValues(f) }));
+const veCaExport = c => veCaAtivas(c).map(f => {
+    const v = veFxValues(f);
+    return { t: f.t, v: f.t === 'ca_grow' ? { ...v, fim: veCaGrowFim(v.niv), dur: veEnd(c) - c.st } : v };
+});
 
 // ── Cantos arredondados: raio em px do quadro w×h (a exportação faz a mesma conta: _filtros_fx) ──
 function veFxRaio(v, w, h) { return Math.max(0, Math.min(100, v.raio || 0)) / 100 * Math.min(w, h) / 2; }
