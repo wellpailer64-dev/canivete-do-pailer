@@ -131,3 +131,33 @@ Object.assign(VE_TR, {
         fn: u => ({ a: { fum: u }, b: { fum: 1 - u } }),
     },
 });
+
+// ── exportação: só o trecho com fumaça vira camada desenhada ──
+// A cópia com a transição (veTransVirtuais) é dividida em até 3 pedaços: entrada (fumaça), meio (Dissolver = 0, segue
+// pelo caminho normal, sem desenhar quadro a quadro) e saída (fumaça). _fseg = 'a' | 'm' | 'b'. Só divide se o meio
+// tiver 1 s ou mais e não precisar ser desenhado por outro motivo (máscara, outro efeito de desenho...).
+// O desenho de cada pedaço fica em mapa.get(clipe original).fseg[_fseg] (veMoAssar / veExportPreparado).
+function veFumDividir(lista) {
+    const out = [];
+    lista.forEach(v => {
+        const ks = v && v.k && v.k['fx.trfum.prog'];
+        if (!ks || !ks.length || !(v.fx || []).some(f => f.id === 'trfum')) { out.push(v); return; }
+        const tl = ks.map(q => ({ T: veTlAt(v, q.t), v: q.v })).sort((x, y) => x.T - y.T);
+        const zeros = tl.filter(q => q.v <= 1e-4);
+        if (!zeros.length) { out.push(v); return; }
+        const a = Math.max(v.st, zeros[0].T), b = Math.min(veEnd(v), zeros[zeros.length - 1].T);
+        if (b - a < 1 || tl.some(q => q.T > a + VE_EPS && q.T < b - VE_EPS && q.v > 1e-4)) { out.push(v); return; }
+        const pedaco = (x, y, seg) => {
+            const s = v.s + (x - v.st) * veVel(v);
+            return Object.assign({}, v, { st: x, s, e: s + (y - x) * veVel(v), _fseg: seg });
+        };
+        const k = Object.assign({}, v.k);
+        delete k['fx.trfum.prog'];
+        const meio = Object.assign(pedaco(a, b, 'm'), { fx: (v.fx || []).filter(f => f.id !== 'trfum'), k });
+        if (veMoTem(meio)) { out.push(v); return; }
+        if (a > v.st + VE_EPS) out.push(pedaco(v.st, a, 'a'));
+        out.push(meio);
+        if (b < veEnd(v) - VE_EPS) out.push(pedaco(b, veEnd(v), 'b'));
+    });
+    return out;
+}

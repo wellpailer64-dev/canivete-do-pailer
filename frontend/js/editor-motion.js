@@ -775,7 +775,7 @@ async function veMoAssar(mapa, filtro, clips = VE.clips) {
     if (clips === VE.clips && !seq && !pl && typeof veTransVirtuais === 'function' && clips.some(c => c.tin || c.tout)) {
         const fum = new Map();
         veTransVirtuais().forEach(v => { if (v._o && (v.fx || []).some(f => f.id === 'trfum')) fum.set(v._o, v); });
-        if (fum.size) clips = clips.map(c => fum.get(c) || c);
+        if (fum.size) clips = veFumDividir(clips.map(c => fum.get(c) || c));
     }
     const lista = como(() => clips.filter(c => veMoTem(c) && !veMoFora(c) && !veOculto(c) && (!filtro || filtro(c._o || c))));
     // Em esteira: o desenho (na página) é um por vez, mas a montagem do .mov (ffmpeg, no Python) da camada anterior roda
@@ -791,7 +791,13 @@ async function veMoAssar(mapa, filtro, clips = VE.clips) {
             const el = typeof $ve === 'function' && $ve('ve-exp-msg');
             if (typeof veFilaPrepMsg === 'function' && VEFILA.prepAtual) veFilaPrepMsg(msg);   // item em preparo na fila
             else if (el) el.textContent = msg; else if (pct === 0) veToast(msg);
-        }, desenhou).then(r => { if (r) mapa.set(c._o || c, r); }, e => {
+        }, desenhou).then(r => {
+            if (!r) return;
+            if (!c._fseg) { mapa.set(c._o || c, r); return; }
+            const ent = mapa.get(c._o) || {};   // pedaço da Fumaça (veFumDividir)
+            (ent.fseg = ent.fseg || {})[c._fseg] = r;
+            mapa.set(c._o, ent);
+        }, e => {
             if (!erro) { erro = e; veToast(`${veT('Falha ao desenhar a camada')} ${veMoNome(c)}: ${(e && e.message) || e}`); }
         }).finally(() => { montando.delete(p); desenhou(); });
         montando.add(p);

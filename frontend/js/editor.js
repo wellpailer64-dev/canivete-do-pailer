@@ -4567,7 +4567,8 @@ function veExportPlan(emFaixa, faixa) {
     // transições (editor-trans.js): o plano sai dos clipes estendidos e animados
     const orig = VE.clips, dur0 = VE.dur, f = faixa || (emFaixa ? veExportFaixa() : null);
     if (typeof veOvtSigs === 'function') VEOVT.sigs = veOvtSigs();   // sobreposições prontas (editor-ovt.js)
-    VE.clips = f ? veRecortarClips(veTransVirtuais(), f.a, f.b) : veTransVirtuais();
+    const virt = typeof veFumDividir === 'function' ? veFumDividir(veTransVirtuais()) : veTransVirtuais();
+    VE.clips = f ? veRecortarClips(virt, f.a, f.b) : virt;
     if (f) VE.dur = f.b - f.a;
     try { return Object.assign(veExportPlanClips(), { dur: VE.dur, faixa: f }); } finally { VE.clips = orig; VE.dur = dur0; }
 }
@@ -4579,7 +4580,10 @@ function veExportPreparado(c) {
         if (semSuporte.length) throw new Error(veT('Efeito sem suporte na exportação da camada de ajuste') + ': ' +
             semSuporte.map(efeito => VE_FX[efeito.t].nome || efeito.t).join(', '));
     }
-    const preparado = VE._txPng && VE._txPng.get(c._o || c);
+    let preparado = VE._txPng && VE._txPng.get(c._o || c);
+    // pedaço da Fumaça (veFumDividir): entrada/saída têm o próprio desenho; o meio usa o preparo normal do clipe
+    if (c._fseg && preparado && preparado.fseg && preparado.fseg[c._fseg]) preparado = preparado.fseg[c._fseg];
+    else if (preparado && preparado.fseg && !preparado.path) preparado = null;
     if (preparado && preparado.mov && typeof veMoTem === 'function' && !veMoTem(c)) return null;
     return preparado;
 }
