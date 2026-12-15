@@ -362,7 +362,7 @@ const VE_FX = {
     },
     // Crescer: a imagem cresce devagar do início ao fim do clipe (curva suave). Nível 1 leve … 5 = dobro do tamanho
     ca_grow: {
-        nome: 'Crescer', cat: 'Constante', tag: 'Grow', constante: true, soClipe: true,
+        nome: 'Crescer', cat: 'Constante', tag: 'Grow', constante: true, soClipe: true, naLista: true,
         params: [
             { k: 'niv', nome: 'Nível (1 leve … 5 = dobro)', min: 1, max: 5, step: 1, def: 1, un: '' },
         ],
@@ -1355,7 +1355,7 @@ function veRenderFxList() {
         if (q && !alvo.includes(q)) return;
         (cats[d.cat] = cats[d.cat] || []).push([t, d, tipo]);
     };
-    Object.entries(VE_FX).forEach(([t, d]) => { if (!d.constante && !d.ovt) add(t, d, 'v'); });   // constantes e sobreposição: painel Animação
+    Object.entries(VE_FX).forEach(([t, d]) => { if ((!d.constante || d.naLista) && !d.ovt) add(t, d, 'v'); });   // constantes (salvo naLista) e sobreposição: painel Animação
     Object.entries(VE_AFX).forEach(([t, d]) => add(t, d, 'a'));
     const html = Object.entries(cats).map(([cat, list]) => `<div class="ve-fx-cat">${cat}</div>` +
         list.map(([t, d, tipo]) => `<div class="ve-fx-item" data-${tipo === 'a' ? 'aft' : 'fxt'}="${t}" title="Arraste até um clipe · duplo clique aplica no clipe selecionado"><i>${tipo === 'a' ? 'aud' : 'fx'}</i><span>${d.nome}</span><small>${d.tag}</small></div>`).join('')).join('')
