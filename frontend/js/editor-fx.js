@@ -281,6 +281,8 @@ const VE_FX = {
         neutro: () => false,
         draw(a, v, env) {
             const { w, h } = env, x = a.ctx, lim = v.lim / 100, s = Math.max(1 / 255, v.suave / 100);
+            const g = veLumaGl(a, w, h, lim, s, v.inv);   // GPU: ~1 ms (a versão por pixel na CPU custava ~40 ms/quadro)
+            if (g) return g;
             let d;
             try { d = x.getImageData(0, 0, w, h); } catch (e) { return a; }   // quadro sem CORS
             const p = d.data;
@@ -482,6 +484,51 @@ function veB3dCantos(v, w, h, folga = 0) {
         out.push([w / 2 + x2 * f / p, h / 2 + y1 * f / p, p / f]);
     }
     return out;
+}
+
+// Luma Key na GPU: mesma conta da versão CPU (luminância Rec.709 do RGB sem pré-multiplicar; alfa × k)
+const VELUMA = { gl: null };
+function veLumaGl(a, w, h, lim, s, inv) {
+    let G = VELUMA.gl;
+    if (G && G.gl.isContextLost()) G = VELUMA.gl = null;
+    if (!G) {
+        const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true });
+        if (!gl) return null;
+        const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+        const pr = gl.createProgram();
+        gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5+p.y*.5);gl_Position=vec4(p,0.,1.);}'));
+        gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision highp float;varying vec2 v;uniform sampler2D T;uniform vec3 L;void main(){vec4 c=texture2D(T,v);'
+            + 'vec3 r=c.a>0.?c.rgb/c.a:vec3(0.);float y=dot(r,vec3(.2126,.7152,.0722));float k=clamp((y-L.x)/L.y,0.,1.);if(L.z>.5)k=1.-k;gl_FragColor=c*k;}'));
+        gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+        gl.useProgram(pr);
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const lp = gl.getAttribLocation(pr, 'p');
+        gl.enableVertexAttribArray(lp);
+        gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 0, 0);
+        G = VELUMA.gl = { cv, gl, uL: gl.getUniformLocation(pr, 'L') };
+    }
+    const { cv, gl } = G;
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a.cv);
+    gl.uniform3f(G.uL, lim, s, inv ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const o = veFxOther(a, w, h);
+    o.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    o.ctx.clearRect(0, 0, w, h);
+    o.ctx.drawImage(cv, 0, 0);
+    return o;
 }
 
 // Prévia: quadrilátero com textura em WebGL (a divisão por w da GPU dá a perspectiva certa, como o ffmpeg perspective)
