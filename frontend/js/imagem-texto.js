@@ -75,7 +75,7 @@ function ieMedir(t) {
 }
 // ── trechos: estilos diferentes dentro da mesma caixa (peso, fonte, cor, sublinhado), como no Photoshop ──
 // t.trechos = [{a, b, ...chaves de IE_TX_TRECHO}] sobre os índices de t.s; o que não está num trecho usa o estilo da caixa
-const IE_TX_TRECHO = ['fam', 'estilo', 'gdi', 'peso', 'neg', 'ital', 'ps', 'css', 'negFalso', 'itaFalso', 'cor', 'sublinhado', 'tachado'];
+const IE_TX_TRECHO = ['fam', 'estilo', 'gdi', 'peso', 'neg', 'ital', 'ps', 'css', 'negFalso', 'itaFalso', 'cor', 'sublinhado', 'tachado', 'tam'];
 const IE_TX_FONTE_K = ['fam', 'estilo', 'gdi', 'peso', 'neg', 'ital', 'ps', 'css', 'negFalso', 'itaFalso'];
 function ieTxTemTrechos(t) { return !!(t && t.trechos && t.trechos.length); }
 function ieTxEstiloEm(t, i) { let st = t; for (const r of t.trechos || []) if (i >= r.a && i < r.b) st = { ...st, ...r }; return st; }
@@ -700,7 +700,7 @@ function ieTextoEstilo(mud) {
     if (!alvos.length) return;
     // editando com PARTE do texto selecionada: fonte/peso/cor/sublinhado valem só para o trecho (como no Photoshop)
     const ta = ieEl('ie-texto-edit'), sa = ed && ta ? ta.selectionStart : 0, sb = ed && ta ? ta.selectionEnd : 0;
-    const chavesTr = ['fam', 'estilo', 'cor', 'sublinhado', 'tachado', 'negFalso', 'itaFalso'];
+    const chavesTr = ['fam', 'estilo', 'cor', 'sublinhado', 'tachado', 'negFalso', 'itaFalso', 'tamEf'];
     if (ed && sb > sa && !(sa === 0 && sb === String(ed.L.txt.s || '').length) && Object.keys(mud).every(k => chavesTr.includes(k))) {
         (async () => {
             const t = ed.L.txt, base = ieTxEstiloEm(t, sa), sobre = {};
@@ -712,6 +712,7 @@ function ieTextoEstilo(mud) {
                 for (const k of IE_TX_FONTE_K) sobre[k] = tmp[k];
             }
             for (const k of ['cor', 'sublinhado', 'tachado']) if (mud[k] !== undefined) sobre[k] = mud[k];
+            if (mud.tamEf !== undefined) sobre.tam = Math.max(0.5, mud.tamEf / ieTextoEscala(t));   // tamanho só do trecho (ex.: ",82%" menor)
             if (mud.negFalso !== undefined) { sobre.negFalso = mud.negFalso; sobre.neg = mud.negFalso || base.neg; }
             if (mud.itaFalso !== undefined) { sobre.itaFalso = mud.itaFalso; sobre.ital = mud.itaFalso || base.ital; }
             ieTxTrechoAplicar(t, sa, sb, sobre);
@@ -745,7 +746,11 @@ function ieTextoEstilo(mud) {
             }
             if (mud.caixaAlta) t.versalete = false;
             if (mud.versalete) t.caixaAlta = false;
-            if (mud.tamEf !== undefined) t.tam = Math.max(0.5, mud.tamEf / ieTextoEscala(t));
+            if (mud.tamEf !== undefined) {   // caixa inteira: trechos com tamanho próprio acompanham na mesma proporção
+                const novo = Math.max(0.5, mud.tamEf / ieTextoEscala(t)), f = novo / (t.tam || novo);
+                for (const r of t.trechos || []) if (r.tam !== undefined) r.tam = Math.max(0.5, r.tam * f);
+                t.tam = novo;
+            }
             if (mud.negFalso !== undefined) { t.negFalso = mud.negFalso; const e = ieEstiloDe(t.fam, t.estilo); t.neg = mud.negFalso || !!(e && e.gdi_negrito); }
             if (mud.itaFalso !== undefined) { t.itaFalso = mud.itaFalso; const e = ieEstiloDe(t.fam, t.estilo); t.ital = mud.itaFalso || !!(e && (e.italico || e.gdi_italico)); }
             if (ed) { ieTextoPosicionar(); ieTextoAoVivo(L); continue; }
