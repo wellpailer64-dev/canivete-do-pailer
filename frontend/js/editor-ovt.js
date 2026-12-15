@@ -360,11 +360,14 @@ function veOvtAdd(t, corte, opts = {}) {
 async function veOvtJob(c) {
     const a = c.st, b = veEnd(c), abaixo = VE.clips.filter(o => o !== c && o.tr < c.tr);
     const noTrecho = o => o.st < b && veEnd(o) > a;
-    const mapa = veTxPrecisaEm(abaixo.filter(noTrecho)) ? await veTxPngs(noTrecho, abaixo, false) : new Map();
     const orig = VE.clips, ant = VE._txPng;
+    // VE.clips = abaixo ANTES do preparo: veMoAssar só desenha a transição Fumaça (pedaços de entrada/saída) quando
+    // recebe a timeline aberta; com a lista solta a camada que sai ficava inteira no trecho (2 cenas juntas, 2026-12-15)
     VE.clips = abaixo;
-    VE._txPng = mapa;
     try {
+        const fum = abaixo.some(o => noTrecho(o) && [o.tin, o.tout].some(t => t && t.t === 'fumaca'));
+        const mapa = fum || veTxPrecisaEm(abaixo.filter(noTrecho)) ? await veTxPngs(noTrecho, abaixo, false) : new Map();
+        VE._txPng = mapa;
         const plano = veExportPlan(false, { a, b });
         return { path: VE.path, base: plano.base, camadas: plano.camadas, dur: b - a, quadro: [VE.seqW, VE.seqH],
                  fx: veOvtFx(c).map(f => ({ t: f.t, v: veFxValues(f) })), uc: veOvtCorte(c, orig) };
@@ -379,7 +382,7 @@ function veOvtSig(c) {
     const o = c._o || c, a = o.st, b = veEnd(o);
     const abaixo = VE.clips.filter(x => x !== o && x.tr < o.tr && x.st < b && veEnd(x) > a)
         .map(x => { const m = VE.media[x.m || 0]; return [veOvtLimpo(x), m ? [m.kind, m.path || '', m.fill || ''] : null]; });
-    return vePrHash(JSON.stringify([1, veOvtLimpo(o), abaixo, VE.seqW, VE.seqH, VE.fps, VE.path || '']));
+    return vePrHash(JSON.stringify([2, veOvtLimpo(o), abaixo, VE.seqW, VE.seqH, VE.fps, VE.path || '']));
 }
 
 // Assinaturas das camadas com sobreposição, com os clipes reais (veExportPlan chama antes de trocar VE.clips)
