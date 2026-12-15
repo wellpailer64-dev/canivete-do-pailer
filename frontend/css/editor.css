@@ -919,6 +919,8 @@ body.ve-resizing-y, body.ve-resizing-y * { cursor: ns-resize !important; user-se
 .ve-flip-btn:hover { background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.2); }
 .ve-flip-btn.on { background: color-mix(in srgb, var(--primary) 22%, transparent); border-color: var(--primary); color: var(--primary); }
 .ve-flip-btn svg { flex: none; }
+.ve-pp-flip { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; }
+.ve-pp-flip > label { width: 120px; flex: none; }
 .ve-tl-wrap.trim-hover, .ve-tl-wrap.trimming, .ve-tl-wrap.trimming * { cursor: ew-resize; }
 
 /* ---------- Nome do projeto na barra do editor ---------- */

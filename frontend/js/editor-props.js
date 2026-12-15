@@ -497,6 +497,18 @@ function vePpFontes(k) {
     return `<select data-pp="${k}" class="ve-pp-fonte">${lista.map(f => `<option value="${veTxEsc(f)}">${veTxEsc(f)}</option>`).join('')}</select>`;
 }
 
+// Espelhar (editor.js veEspelhar): dois botões com ícone, aceso = ligado
+function vePpEspelhar(c) {
+    const on = k => c.p && c.p[k] ? ' on' : '';
+    return `<div class="ve-pp-l ve-pp-flip"><label>${veT('Espelhar')}</label><div class="ve-flip-btns">
+        <button type="button" class="ve-flip-btn${on('fh')}" data-ppflip="h" title="${veT('Espelhar na horizontal (Horizontal Flip)')}">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3v18" stroke-dasharray="2 2.2"/><path d="M9 6L3 18h6z"/><path d="M15 6l6 12h-6z" fill="currentColor" fill-opacity=".35"/></svg>
+            <span>${veT('Horizontal')}</span></button>
+        <button type="button" class="ve-flip-btn${on('fv')}" data-ppflip="v" title="${veT('Espelhar na vertical (Vertical Flip)')}">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12h18" stroke-dasharray="2 2.2"/><path d="M6 9L18 3v6z"/><path d="M6 15l12 6v-6z" fill="currentColor" fill-opacity=".35"/></svg>
+            <span>${veT('Vertical')}</span></button></div></div>`;
+}
+
 function vePpHtml(a) {
     const c = a.c;
     const links = alvos => `<div class="ve-pp-links">${alvos.map(([p, r]) => `<button class="ve-btn ve-btn-sm ve-btn-ghost" data-ppir="${p}">${r} ›</button>`).join('')}</div>`;
@@ -514,6 +526,7 @@ function vePpHtml(a) {
         ${vePpNum('p.y', 'Posição Y', -VE.seqH, VE.seqH * 2, 1, 'px')}
         ${vePpNum('p.sc', 'Escala', 1, 400, 0.5, '%')}
         ${vePpNum('p.rot', 'Rotação', -180, 180, 0.5, '°')}
+        ${c && !veIsAudio(c) && !veIsAdj(c) ? vePpEspelhar(c) : ''}
         ${vePpNum('p.op', 'Opacidade', 0, 100, 1, '%')}
         <div class="ve-pp-anc">
             <div class="ve-pp-grade" title="Ponto de ancoragem: clique para escolher (o objeto não sai do lugar)">
@@ -877,6 +890,13 @@ function vePpInit() {
         if (p3a && VE.ready) { ve3dEvento(p3a, 'clique'); return; }
         const volta = e.target.closest('[data-pce-volta]');
         if (volta && VE.ready) { veCompEssEvento(volta, 'volta'); return; }
+        const flip = e.target.closest('[data-ppflip]');
+        if (flip && VE.ready) {
+            veEspelhar(flip.dataset.ppflip);
+            const c = VE.clips[VE.sel], k = flip.dataset.ppflip === 'v' ? 'fv' : 'fh';
+            flip.classList.toggle('on', !!(c && c.p && c.p[k]));
+            return;
+        }
         const anc = e.target.closest('[data-ppanc]');
         if (anc && VE.ready) { const [u, v] = anc.dataset.ppanc.split(',').map(Number); veTfAncoraEm(u, v); return; }
         const tog = e.target.closest('[data-pptog]'), alin = e.target.closest('[data-ppalin]');
