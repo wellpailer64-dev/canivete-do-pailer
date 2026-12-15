@@ -883,7 +883,7 @@ function veKeyDrawGL(a, v, env) {
     }
 }
 
-const VEFX = { pool: [], collapsed: new Set(), key: '', drag: null };
+const VEFX = { pool: [], collapsed: new Set(), key: '', drag: null, quadros: new Map() };
 
 // Canvases reaproveitados (0 e 1 alternam entre os passos; 2 = área com borda do desfoque)
 function veFxCanvas(n, w, h) {
@@ -979,8 +979,20 @@ function veFxRender(c, src, sz, alvo, T) {
     if (!fx.length) return src;
     fx.sort((x, y) => (x.t === 'onda') - (y.t === 'onda'));   // Ondulação por último, como na exportação (_filtro_onda)
     let q = Math.min(1, 1920 / Math.max(sz.w, sz.h));
-    if (alvo > 0) q = Math.min(q, Math.max(0.125, Math.ceil(alvo * 8) / 8));
+    // tocando: efeitos em meia resolução (como a prévia reduzida do After/Premiere); pausado volta nítido
+    if (alvo > 0) q = Math.min(q, Math.max(0.125, Math.ceil(alvo * (VE.playing ? 0.5 : 1) * 8) / 8));
     const w = Math.max(1, Math.round(sz.w * q)), h = Math.max(1, Math.round(sz.h * q));
+    // pausado: guarda o quadro pronto (agulha indo e voltando no mesmo ponto não refaz os efeitos)
+    let chave = null;
+    if (!VE.playing && c) {
+        const pronto = src instanceof HTMLImageElement || (src instanceof HTMLVideoElement && !src.seeking && src.readyState >= 2);
+        if (pronto) {
+            const tq = src instanceof HTMLVideoElement ? src.currentTime : (T == null ? VE.playhead : T);
+            chave = `${w}x${h}|${Math.round(tq * 1000)}|${src.currentSrc || src.src || ''}|${JSON.stringify(c)}`;
+            const ach = (VEFX.quadros ||= new Map()).get(chave);
+            if (ach) { VEFX.quadros.delete(chave); VEFX.quadros.set(chave, ach); return ach; }
+        }
+    }
     let a = veFxCanvas(0, w, h);
     a.ctx.clearRect(0, 0, w, h);
     a.ctx.drawImage(src, 0, 0, w, h);
@@ -1001,6 +1013,15 @@ function veFxRender(c, src, sz, alvo, T) {
         a = d.draw(a, v, env);
     });
     a.cv._mais = mais / q;
+    if (chave) {
+        const cv = document.createElement('canvas');
+        cv.width = a.cv.width; cv.height = a.cv.height;
+        cv.getContext('2d').drawImage(a.cv, 0, 0);
+        cv._mais = a.cv._mais;
+        VEFX.quadros.set(chave, cv);
+        while (VEFX.quadros.size > 12) VEFX.quadros.delete(VEFX.quadros.keys().next().value);
+        return cv;
+    }
     return a.cv;
 }
 
