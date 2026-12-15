@@ -115,10 +115,12 @@ function vePinMapa(vx, vy, P, Q, a, Z) {
 
 // ── WebGL: malha texturizada (rápida e sem emendas) ──
 function vePinGl() {
+    // contexto perdido (GPU reiniciou, tela preta): recria; se o novo também nascer perdido, sem WebGL (camada sem deformar)
+    if (VEPIN.gl && VEPIN.gl.gl.isContextLost()) VEPIN.gl = null;
     if (VEPIN.gl) return VEPIN.gl;
     const cv = document.createElement('canvas');
     const gl = cv.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true, alpha: true, antialias: true });
-    if (!gl) return null;
+    if (!gl || gl.isContextLost()) return null;
     const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
     const pr = gl.createProgram();
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;attribute vec2 u;uniform vec2 S;varying vec2 v;void main(){v=u;gl_Position=vec4(p.x/S.x*2.0-1.0,1.0-p.y/S.y*2.0,0.0,1.0);}'));

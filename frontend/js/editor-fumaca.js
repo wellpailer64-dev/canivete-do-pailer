@@ -61,10 +61,11 @@ void main(){
 }`;
 
 function veFumGl() {
+    if (VEFUM.gl && VEFUM.gl.gl.isContextLost()) VEFUM.gl = null;   // GPU reiniciou: recria
     if (VEFUM.gl) return VEFUM.gl;
     const cv = document.createElement('canvas');
     const gl = cv.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true, alpha: true });
-    if (!gl) return null;
+    if (!gl || gl.isContextLost()) return null;
     const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.warn('fumaça:', gl.getShaderInfoLog(o)); return o; };
     const pr = gl.createProgram();
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*0.5+0.5,0.5-p.y*0.5);gl_Position=vec4(p,0.0,1.0);}'));
@@ -96,7 +97,12 @@ function veFumDesenhar(a, v, env) {
     o.ctx.clearRect(0, 0, W, H);
     if (P >= 0.9999) return o;
     const G = veFumGl();
-    if (!G) return a;
+    if (!G) {   // sem WebGL (bloqueado após travamento da GPU): esmaece, em vez de a camada sumir ou cortar seco
+        o.ctx.globalAlpha = Math.max(0, 1 - P);
+        o.ctx.drawImage(a.cv, 0, 0);
+        o.ctx.globalAlpha = 1;
+        return o;
+    }
     const { cv, gl } = G;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     gl.viewport(0, 0, W, H);
