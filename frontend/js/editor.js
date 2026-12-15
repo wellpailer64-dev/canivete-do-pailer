@@ -3589,6 +3589,7 @@ function veClipMenu(i, x, y, doc) {
         <button class="ve-ctx-item" data-ctx="off">${veClipOff(c) ? '' : '✓ '}Ativar<kbd>Ctrl+Shift+E</kbd></button>
         ${veIsImage(c) ? '' : `<button class="ve-ctx-item" data-ctx="inv">${veInvertido(c) ? '✓ ' : ''}Inverter clipe (Reverse Speed)</button>`}
         ${typeof veMelMenuItens === 'function' && veTemSom(c) ? veMelMenuItens(veMediaOf(c), 'data-ctx') : ''}
+        ${veJuntarPares(veJuntarAlvos(c)).length ? '<button class="ve-ctx-item" data-ctx="juntar" title="Religa pedaços cortados por engano (mesma mídia, continuação exata)">Juntar</button>' : ''}
         <button class="ve-ctx-item perigo" data-ctx="del">Apagar clipe<kbd>D</kbd></button>`;
     doc.body.appendChild(m);
     veCtxPosicionar(m, x, y, doc);
@@ -3607,6 +3608,7 @@ function veClipMenu(i, x, y, doc) {
             if (it.dataset.ctx === 'sinc') { veClipMenuFechar(); veSincronizarClipes(); return; }
             if (it.dataset.ctx === 'lapela') { veClipMenuFechar(); veSincronizarLapela(); return; }
             if (it.dataset.ctx === 'cenas') { veClipMenuFechar(); veCompAgruparCenas(); return; }
+            if (it.dataset.ctx === 'juntar') { veClipMenuFechar(); veJuntarClipes(VE.clips[i]); return; }
             if (it.dataset.ctx === 'mogrt') {
                 if (!veSelLista().includes(VE.clips[i])) veSelDefinir([VE.clips[i]], VE.clips[i]);
                 veClipMenuFechar();
@@ -3641,6 +3643,52 @@ function veClipMenu(i, x, y, doc) {
     setTimeout(() => { doc.addEventListener('pointerdown', fora, true); doc.addEventListener('keydown', tecla, true); }, 0);
     VE._ctx = { m, fechar: () => { doc.removeEventListener('pointerdown', fora, true); doc.removeEventListener('keydown', tecla, true); m.remove(); } };
 }
+// Juntar (como no Premiere): dois pedaços colados na mesma trilha, da mesma mídia, em que o da direita continua
+// exatamente de onde o da esquerda parou na fonte, viram um clipe só. Alvo: a seleção (se inclui o clicado) ou o
+// clicado com os vizinhos; o par vinculado (lk) junta junto
+function veJuntarAlvos(c) {
+    let base = c && veSelLista().includes(c) && veSelLista().length > 1 ? veSelLista() : [c];
+    const lks = new Set(base.map(o => o && o.lk).filter(Boolean));
+    if (base.length === 1 && c) {
+        const viz = VE.clips.filter(d => d !== c && d.tr === c.tr && (Math.abs(d.st - veEnd(c)) < VE_SOBRA + 1e-4 || Math.abs(veEnd(d) - c.st) < VE_SOBRA + 1e-4));
+        base = [c, ...viz];
+        viz.forEach(d => d.lk && lks.add(d.lk));
+    }
+    return [...new Set([...base, ...VE.clips.filter(o => o.lk && lks.has(o.lk))])].filter(Boolean);
+}
+function veJuntarPares(lista) {
+    const pares = [], tol = Math.max(VE_SOBRA, veFrame() * 0.5);
+    const porTr = {};
+    lista.forEach(o => { if (!veLocked(o)) (porTr[o.tr] = porTr[o.tr] || []).push(o); });
+    Object.values(porTr).forEach(arr => {
+        arr.sort((a, b) => a.st - b.st);
+        for (let k = 0; k + 1 < arr.length; k++) {
+            const a = arr[k], b = arr[k + 1];
+            if ((a.m || 0) !== (b.m || 0) || Math.abs(veEnd(a) - b.st) > tol) continue;
+            if (a.s != null && b.s != null && Math.abs(veSrcAt(a, veEnd(a)) - b.s) > tol * Math.max(1, Math.abs(a.sp || 1))) continue;
+            pares.push([a, b]);
+        }
+    });
+    return pares;
+}
+function veJuntarClipes(c) {
+    const pares = veJuntarPares(veJuntarAlvos(c));
+    if (!pares.length) { veToast('Nada para juntar: os pedaços precisam ser da mesma mídia e continuar um do outro'); return false; }
+    vePushHistory();
+    const selC = VE.clips[VE.sel], some = new Set(), dono = new Map();
+    pares.forEach(([a, b]) => {
+        const A = dono.get(a) || a;
+        A.e = b.e;
+        ['tout', 'atout'].forEach(k => { if (b[k] != null) A[k] = b[k]; else delete A[k]; });
+        some.add(b); dono.set(b, A);
+    });
+    VE.clips = VE.clips.filter(o => !some.has(o));
+    VE.sel = selC && !some.has(selC) ? VE.clips.indexOf(selC) : VE.clips.indexOf(dono.get(selC) || c);
+    veRelayout(); veRefresh();
+    veToast(pares.length === 1 ? 'Clipes juntados' : pares.length + ' emendas juntadas');
+    return true;
+}
+
 function veClipMenuFechar() { if (VE._ctx) { VE._ctx.fechar(); VE._ctx = null; } }
 
 // menu inteiro dentro da janela, como o do Windows: não cabe embaixo do mouse → abre para cima; maior que a
