@@ -43,15 +43,15 @@ void main(){
   float solid = smoothstep(th, th+0.07, fbm(p + S));
   vec4 base = tx(v) * solid;
   vec4 sm = vec4(0);
-  float j = h(gl_FragCoord.xy + S) / 12.0;
-  for (int i = 0; i < 12; i++) {
-    float s = float(i)/12.0 + j;
+  float j = (0.5*h(gl_FragCoord.xy + S) + 0.5*n2(gl_FragCoord.xy*0.15 + S)) / 24.0;
+  for (int i = 0; i < 24; i++) {
+    float s = float(i)/24.0 + j;
     vec2 fl = vec2(n2(p*0.8 + vec2(3.1, S) + s*1.7), n2(p*0.8 + vec2(S, 7.3) - s*1.3)) - 0.5;
     vec2 q = v - (D + fl*Rd) * E * s * (0.35 + P) / R;
     float gone = 1.0 - smoothstep(th, th+0.07, fbm(q*asp*F + S));
     sm += tx(q) * gone * (1.0 - 0.55*s);
   }
-  sm /= 7.5;
+  sm /= 15.0;
   float wisp = fbm(p*2.2 - D*vec2(1,-1)*P*2.5 + S*1.7);
   sm *= smoothstep(0.3, 0.8, wisp) * 1.7 * (1.0 - P*P);
   float lum = dot(sm.rgb, vec3(0.3, 0.59, 0.11));
