@@ -770,7 +770,14 @@ async function veMoAssar(mapa, filtro, clips = VE.clips) {
     const seq = clips === VE.clips ? null : (VE.sequences || []).find(s => s.clips === clips) || (VEMO.seqDe && VEMO.seqDe.get(clips));
     const pl = typeof VECOMP !== 'undefined' && VECOMP.planas && VECOMP.planas.get(clips);   // achatada (editor-comp-passa.js)
     const como = fn => (pl ? veCompPlanaComo(pl, fn) : seq && typeof veCompComo === 'function' ? veCompComo(seq, fn) : fn());
-    const lista = como(() => clips.filter(c => veMoTem(c) && !veMoFora(c) && !veOculto(c) && (!filtro || filtro(c))));
+    // transição Fumaça (editor-fumaca.js): o efeito só existe na cópia estendida (veTransVirtuais); é ela que se desenha,
+    // guardada no lugar do clipe original (o plano procura por c._o)
+    if (clips === VE.clips && !seq && !pl && typeof veTransVirtuais === 'function' && clips.some(c => c.tin || c.tout)) {
+        const fum = new Map();
+        veTransVirtuais().forEach(v => { if (v._o && (v.fx || []).some(f => f.id === 'trfum')) fum.set(v._o, v); });
+        if (fum.size) clips = clips.map(c => fum.get(c) || c);
+    }
+    const lista = como(() => clips.filter(c => veMoTem(c) && !veMoFora(c) && !veOculto(c) && (!filtro || filtro(c._o || c))));
     // Em esteira: o desenho (na página) é um por vez, mas a montagem do .mov (ffmpeg, no Python) da camada anterior roda
     // enquanto a próxima desenha — até 3 montagens juntas (Reels BF: 124 camadas com desfoque de movimento, 2026-10-28)
     const montando = new Set();
@@ -784,7 +791,7 @@ async function veMoAssar(mapa, filtro, clips = VE.clips) {
             const el = typeof $ve === 'function' && $ve('ve-exp-msg');
             if (typeof veFilaPrepMsg === 'function' && VEFILA.prepAtual) veFilaPrepMsg(msg);   // item em preparo na fila
             else if (el) el.textContent = msg; else if (pct === 0) veToast(msg);
-        }, desenhou).then(r => { if (r) mapa.set(c, r); }, e => {
+        }, desenhou).then(r => { if (r) mapa.set(c._o || c, r); }, e => {
             if (!erro) { erro = e; veToast(`${veT('Falha ao desenhar a camada')} ${veMoNome(c)}: ${(e && e.message) || e}`); }
         }).finally(() => { montando.delete(p); desenhou(); });
         montando.add(p);
