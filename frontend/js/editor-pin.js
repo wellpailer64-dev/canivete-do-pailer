@@ -90,7 +90,8 @@ function vePinGiro(P, Q, i, a) {
 // Áreas fixas: [{i, r, c, s}] dos pinos com raio > 0 (r no mesmo espaço de P)
 function vePinZonas(P, Q, R, a) {
     const z = [];
-    (R || []).forEach((r, i) => { if (r > 0.5 && i < P.length) { const [c, s] = vePinGiro(P, Q, i, a); z.push({ i, r, c, s }); } });
+    // a área só segue o PRÓPRIO pino (anda junto, não gira com os outros): pino parado = área presa de verdade
+    (R || []).forEach((r, i) => { if (r > 0.5 && i < P.length) z.push({ i, r, c: 1, s: 0 }); });
     return z;
 }
 // MLS + áreas fixas: dentro do raio = rígido com o pino; borda de 35% do raio mistura suave com o MLS
