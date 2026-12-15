@@ -1333,14 +1333,17 @@ Object.assign(VE_FX, {
                 const f = veMoGlowFiltro(lim, v.usaCor ? [1, 3, 5].map(i => parseInt(v.cor.slice(i, i + 2), 16) / 255) : null);
                 bx.globalCompositeOperation = 'copy'; bx.filter = f; bx.drawImage(a.cv, 0, 0); bx.filter = 'none'; bx.globalCompositeOperation = 'source-over';
             }
-            const C = veMoFxTela(2, w, h), cx = C.ctx;
-            cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, w, h);
-            cx.filter = `blur(${Math.max(0.1, v.raio * env.q / 2).toFixed(2)}px)`; cx.drawImage(B.cv, 0, 0); cx.filter = 'none';
+            // desfoque grande em cópia reduzida (o borrão não tem detalhe fino): mesmo visual, 8-16x mais barato
+            const sg = v.raio * env.q / 2, red = sg > 6 ? Math.min(4, Math.floor(sg / 3)) : 1;
+            const rw = Math.max(1, Math.round(w / red)), rh = Math.max(1, Math.round(h / red));
+            const C = veMoFxTela(2, rw, rh), cx = C.ctx;
+            cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, rw, rh);
+            cx.filter = `blur(${Math.max(0.1, sg / red).toFixed(2)}px)`; cx.drawImage(B.cv, 0, 0, rw, rh); cx.filter = 'none';
             const o = veFxOther(a, w, h);
             o.ctx.setTransform(1, 0, 0, 1, 0, 0); o.ctx.clearRect(0, 0, w, h); o.ctx.drawImage(a.cv, 0, 0);
             // Tela (padrão): os claros chegam ao branco sem cortar; Somar luz = o modo antigo (estourava). Exportação: glow_passadas
             o.ctx.globalCompositeOperation = v.soma ? 'lighter' : 'screen';
-            for (let k = v.int / 100; k > 0.001; k -= 1) { o.ctx.globalAlpha = Math.min(1, k); o.ctx.drawImage(C.cv, 0, 0); }
+            for (let k = v.int / 100; k > 0.001; k -= 1) { o.ctx.globalAlpha = Math.min(1, k); o.ctx.drawImage(C.cv, 0, 0, w, h); }
             o.ctx.globalAlpha = 1; o.ctx.globalCompositeOperation = 'source-over';
             return o;
         },
