@@ -671,6 +671,8 @@ async function veMoFonte(c, T, f) {
 function veMoSaiuVazia(c, r) {
     const b = r && r.box;
     if (!b || b.w > 2 || b.h > 2) return false;
+    // pedaço com menos de meio quadro (sobra de arredondamento no fim da timeline) sai vazio de verdade, sem erro
+    if (c.e - c.s < 0.5 / (VE.fps || 30)) return false;
     const m = veMediaOf(c);
     if (!m || !['video', 'image'].includes(m.kind) || veIsAdj(c)) return false;
     return veStaticProps(c).op > 0 && !(c.mk && c.mk.length) && !c.fm;
