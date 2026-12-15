@@ -150,18 +150,27 @@ function vePinDeformar(a, v, env) {
     const N = Math.max(8, Math.min(120, Math.max(Math.round(v.malha || 32), Math.ceil(Math.max(W, H) / 20))));
     const nx = W >= H ? N : Math.max(4, Math.round(N * W / H)), ny = H >= W ? N : Math.max(4, Math.round(N * H / W));
     const al = vePinExpoente(v), Z = vePinZonas(P, Q, (v.raios || []).map(r => (r || 0) * q), al, v.durezas);
-    const pos = new Float32Array((nx + 1) * (ny + 1) * 2), uv = new Float32Array(pos.length);
-    let n = 0;
-    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-        const x = W * i / nx, y = H * j / ny, r = vePinMapa(x, y, P, Q, al, Z);
-        pos[n] = r[0]; pos[n + 1] = r[1]; uv[n] = i / nx; uv[n + 1] = j / ny; n += 2;
+    // malha guardada: pinos parados (mesma posição, raio, dureza e tamanho) não refazem a conta da deformação
+    const chave = W + ',' + H + ',' + nx + ',' + ny + ',' + al + '|' + JSON.stringify([P, Q, Z]);
+    let M = (VEPIN.malhas || (VEPIN.malhas = new Map())).get(chave);
+    if (!M) {
+        const pos = new Float32Array((nx + 1) * (ny + 1) * 2), uv = new Float32Array(pos.length);
+        let n = 0;
+        for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+            const x = W * i / nx, y = H * j / ny, r = vePinMapa(x, y, P, Q, al, Z);
+            pos[n] = r[0]; pos[n + 1] = r[1]; uv[n] = i / nx; uv[n + 1] = j / ny; n += 2;
+        }
+        const idx = new Uint16Array(nx * ny * 6);
+        n = 0;
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+            const k = j * (nx + 1) + i;
+            idx.set([k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1], n); n += 6;
+        }
+        M = { pos, uv, idx };
+        if (VEPIN.malhas.size >= 8) VEPIN.malhas.delete(VEPIN.malhas.keys().next().value);
+        VEPIN.malhas.set(chave, M);
     }
-    const idx = new Uint16Array(nx * ny * 6);
-    n = 0;
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-        const k = j * (nx + 1) + i;
-        idx.set([k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1], n); n += 6;
-    }
+    const { pos, uv, idx } = M;
     const { cv, gl } = G;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     gl.viewport(0, 0, W, H);
