@@ -456,12 +456,12 @@ const veCaAtivas = c => veFxActive(c).filter(f => VE_FX[f.t].constante);
 function veCaAplicar(c, p, T) {
     const L = veCaAtivas(c);
     if (!L.length) return p;
-    const u = Math.max(0, T - c.st), q = { ...p };
+    const u = Math.max(0, T - (c._ca0 != null ? c._ca0 : c.st)), q = { ...p }, dur = c._cadur || veEnd(c) - c.st;
     L.forEach(f => {
         const v = veFxValues(f);
         if (f.t === 'ca_rot') q.rot += (v.esq ? -1 : 1) * v.vel * 360 * u;
         else if (f.t === 'ca_pul') q.sc *= 1 + v.tam / 100 * (0.5 - 0.5 * Math.cos(VE_CA_2PI * v.vel * u));
-        else if (f.t === 'ca_grow') q.sc *= veCaGrow(v, u, veEnd(c) - c.st);
+        else if (f.t === 'ca_grow') q.sc *= veCaGrow(v, u, dur);
         else if (f.t === 'ca_wig') {
             const r = v.int / 100;
             q.x += v.area * veCaOnda(u, v.vel, r, 0.3);
@@ -472,7 +472,9 @@ function veCaAplicar(c, p, T) {
 }
 const veCaExport = c => veCaAtivas(c).map(f => {
     const v = veFxValues(f);
-    return { t: f.t, v: f.t === 'ca_grow' ? { ...v, fim: veCaGrowFim(v.niv), dur: veEnd(c) - c.st } : v };
+    // off: pedaço da Fumaça (veFumDividir) conta o tempo desde o início do clipe inteiro
+    const off = c._ca0 != null ? Math.max(0, c.st - c._ca0) : 0;
+    return { t: f.t, v: f.t === 'ca_grow' ? { ...v, fim: veCaGrowFim(v.niv), dur: c._cadur || veEnd(c) - c.st, off } : { ...v, off } };
 });
 
 // ── Cantos arredondados: raio em px do quadro w×h (a exportação faz a mesma conta: _filtros_fx) ──

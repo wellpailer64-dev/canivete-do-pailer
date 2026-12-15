@@ -4309,8 +4309,11 @@ def _ca_exprs(ca, tv):
         a = f"(2*PI*{f:.5f}*{tv})"
         return (f"((1-{r:.4f})*sin({a}+{fase:.4f})+{r:.4f}*(0.6*sin({a}*2.37+{fase * 1.7 + 1.3:.4f})"
                 f"+0.4*sin({a}*4.11+{fase * 2.3 + 2.9:.4f})))")
+    tv0 = tv
     for f in ca or []:
         t, v = f.get("t"), f.get("v") or {}
+        off = _num(v.get("off"), 0, 1e6)   # pedaço da Fumaça: tempo desde o início do clipe inteiro
+        tv = f"({tv0}+{off:.5f})" if off > 0 else tv0
         if t == "ca_rot":
             vel = _num(v.get("vel"), 0, 20)
             if vel > 0:

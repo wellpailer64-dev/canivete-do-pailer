@@ -4637,7 +4637,8 @@ function veExportPlanClips() {
             const p = veStaticProps(c), m = veMediaOf(c), pk = veExportPreparado(c);
             // camada desenhada pelo motion (máscara, fosco, camada mãe, efeito animado...): vídeo do quadro inteiro, pronto
             if (pk && pk.mov) {
-                const o = c._o || c, s = Math.max(0, (c.s - o.s) / veVel(c));
+                // pedaço da Fumaça: o desenho começa no início do pedaço (_fs), não no do clipe
+                const o = c._o || c, s = Math.max(0, (c.s - (c._fseg ? c._fs : o.s)) / veVel(c));
                 // recortado ao desenho (cena3d.fim recortar): só o retângulo, no lugar dele
                 // desenhada menor que o quadro (exportação 1080p de um 4K, veMoNoTamanho): mw/mh = o tamanho do arquivo e
                 // a escala amplia às coordenadas do quadro (a CPU escala pelo tamanho real da entrada, não pelo mw)

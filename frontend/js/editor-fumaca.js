@@ -155,7 +155,10 @@ function veFumDividir(lista) {
         if (b - a < 1 || tl.some(q => q.T > a + VE_EPS && q.T < b - VE_EPS && q.v > 1e-4)) { out.push(v); return; }
         const pedaco = (x, y, seg) => {
             const s = v.s + (x - v.st) * veVel(v);
-            return Object.assign({}, v, { st: x, s, e: s + (y - x) * veVel(v), _fseg: seg });
+            // _fs: início do pedaço na mídia (o desenho dele começa aí); _ca0/_cadur: animação constante (Crescer,
+            // Girar...) segue contando do clipe inteiro, senão recomeçava em cada pedaço (crescia e voltava seco)
+            return Object.assign({}, v, { st: x, s, e: s + (y - x) * veVel(v), _fseg: seg, _fs: s,
+                                          _ca0: v.st, _cadur: veEnd(v) - v.st });
         };
         const k = Object.assign({}, v.k);
         delete k['fx.trfum.prog'];

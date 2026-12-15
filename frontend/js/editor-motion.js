@@ -60,7 +60,7 @@ const VE_MO_FM = {
 };
 const veMoClamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // versão do desenhista: entra no hash da camada desenhada (mudou o desenho, o cache antigo não serve)
-const VE_MO_VERSAO = 'v8';
+const VE_MO_VERSAO = 'v9';
 
 // ─────────────────────────── camadas: uid, nulo, procura ───────────────────────────
 function veMoUid(c) {
