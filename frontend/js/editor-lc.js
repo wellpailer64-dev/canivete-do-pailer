@@ -30,7 +30,7 @@ const VE_LC_SECOES = [
     { id: 'cst', nome: 'Gerenciamento de cor (log → Rec.709)', cst: true, grupos: [{ nome: null, ks: ['cexp'] }] },
     { id: 'basic', nome: 'Correção básica', grupos: [
         { nome: 'Balanço de branco', ks: ['temp', 'tint'] },
-        { nome: 'Tom', ks: ['exp', 'ct', 'piv', 'hi', 'hrec', 'sh', 'sabr', 'wh', 'bl'] },
+        { nome: 'Tom', ks: ['exp', 'bri', 'ct', 'piv', 'hi', 'hrec', 'sh', 'sabr', 'wh', 'bl'] },
         { nome: 'Presença', ks: ['clar', 'tex', 'vib', 'sat'] },
     ] },
     { id: 'creative', nome: 'Criativo', grupos: [{ nome: null, ks: ['fade', 'sharp', 'hue'] }] },
@@ -592,6 +592,7 @@ function veLcBuildLut(v, N) {
     const kT = v.temp / 100, kG = v.tint / 100, ex = Math.pow(2, v.exp);
     const gain = [Math.pow(2, 0.35 * kT + 0.1 * kG) * ex, Math.pow(2, -0.22 * kG) * ex, Math.pow(2, -0.35 * kT + 0.1 * kG) * ex];
     const wbOn = kT || kG || v.exp;
+    const kBr = (v.bri || 0) / 100, gBr = Math.pow(2, -kBr * 0.8);   // brilho: gama nos meios-tons (pontas fixas)
     const kC = v.ct / 100, kH = v.hi / 100, kS = v.sh / 100, kW = v.wh / 100, kB = v.bl / 100;
     const sat = v.sat / 100, kF = v.fade / 100, kV = v.vib / 100;
     const cv = v.cv || {}, tab = {};
@@ -611,6 +612,7 @@ function veLcBuildLut(v, N) {
         for (let j = 0; j < N; j++) {
             let x = j / (N - 1);
             if (wbOn) x = veLcEnc(veLcDec(x) * gain[i]);
+            if (kBr && x > 0 && x < 1) x = Math.pow(x, gBr);
             if (kC && x >= 0 && x <= 1) x += kC * (sCurva(x) - x);
             t[j] = x;
         }

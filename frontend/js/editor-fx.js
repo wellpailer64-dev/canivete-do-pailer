@@ -139,6 +139,8 @@ const VE_FX = {
             { k: 'temp', nome: 'Temperatura', min: -100, max: 100, step: 1, def: 0, un: '' },
             { k: 'tint', nome: 'Matiz', min: -100, max: 100, step: 1, def: 0, un: '' },
             { k: 'exp', nome: 'Exposição', min: -4, max: 4, step: 0.05, def: 0, un: 'EV' },
+            // Brilho (como o do Photoshop moderno): clareia/escurece os meios-tons sem estourar o branco nem lavar o preto
+            { k: 'bri', nome: 'Brilho', min: -100, max: 100, step: 1, def: 0, un: '' },
             { k: 'ct', nome: 'Contraste', min: -100, max: 100, step: 1, def: 0, un: '' },
             { k: 'hi', nome: 'Realces', min: -100, max: 100, step: 1, def: 0, un: '' },
             { k: 'sh', nome: 'Sombras', min: -100, max: 100, step: 1, def: 0, un: '' },
