@@ -2543,6 +2543,12 @@ function veSeek(t) {
     veSyncPlayer(true);
     veFollowPlayhead(false);
     veUpdateReadouts();
+    // arrasto da agulha (seeks seguidos): efeitos em meia resolução, como tocando; ao parar, redesenha nítido
+    const agora = performance.now();
+    VE.rapido = !VE.playing && agora - (VE._ultSeek || 0) < 150;
+    VE._ultSeek = agora;
+    clearTimeout(VE._nitidoT);
+    if (VE.rapido) VE._nitidoT = setTimeout(() => { VE.rapido = false; veDraw(); }, 180);
     veDraw();
 }
 

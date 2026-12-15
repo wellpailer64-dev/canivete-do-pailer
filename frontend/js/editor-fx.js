@@ -1014,7 +1014,7 @@ function veFxRender(c, src, sz, alvo, T) {
     fx.sort((x, y) => (x.t === 'onda') - (y.t === 'onda'));   // Ondulação por último, como na exportação (_filtro_onda)
     let q = Math.min(1, 1920 / Math.max(sz.w, sz.h));
     // tocando: efeitos em meia resolução (como a prévia reduzida do After/Premiere); pausado volta nítido
-    if (alvo > 0) q = Math.min(q, Math.max(0.125, Math.ceil(alvo * (VE.playing ? 0.5 : 1) * 8) / 8));
+    if (alvo > 0) q = Math.min(q, Math.max(0.125, Math.ceil(alvo * (VE.playing || VE.rapido ? 0.5 : 1) * 8) / 8));
     const w = Math.max(1, Math.round(sz.w * q)), h = Math.max(1, Math.round(sz.h * q));
     // pausado: guarda o quadro pronto (agulha indo e voltando no mesmo ponto não refaz os efeitos)
     let chave = null;
