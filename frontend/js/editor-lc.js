@@ -907,7 +907,11 @@ function veLcHalf(f32) {
 }
 
 function veLcGL() {
-    if (VELC.gl !== null) return VELC.gl && !VELC.gl.gl.isContextLost() ? VELC.gl : false;
+    // WebGL perdido (GPU reiniciada): recria em vez de ficar sem Luz e Cor até reabrir o app
+    if (VELC.gl && VELC.gl.gl.isContextLost()) VELC.gl = null;
+    // falhou ao criar (GPU reiniciando, limite de contextos): tenta de novo a cada 3 s, não desiste para sempre
+    if (VELC.gl === false && Date.now() - (VELC.glFalhou || 0) > 3000) VELC.gl = null;
+    if (VELC.gl !== null) return VELC.gl || false;
     try {
         const cv = document.createElement('canvas');
         const gl = cv.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
@@ -959,10 +963,17 @@ function veLcGL() {
         gl.samplerParameteri(linear, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.samplerParameteri(linear, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         VELC.gl = { cv, gl, P, img, lut, qlut, qlutKey: null, T, meio, linear, lutKey: null };
+        // recriado depois de falhar: quadros guardados sem o Luz e Cor não valem mais
+        if (VELC.glFalhou || VELC.glJaCriado) {
+            if (typeof VEFX === 'object' && VEFX.quadros) VEFX.quadros.clear();
+            if (typeof veCacheClear === 'function') setTimeout(() => veCacheClear(false), 0);
+        }
+        VELC.glJaCriado = true; VELC.glFalhou = 0;
         if (typeof veGpuObservar === 'function') veGpuObservar(cv, gl, () => { VELC.gl = null; });
     } catch (e) {
         console.warn('[Luz e Cor] WebGL2 indisponível:', e);
         VELC.gl = false;
+        VELC.glFalhou = Date.now();
     }
     return VELC.gl;
 }
