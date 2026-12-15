@@ -347,16 +347,18 @@ function veTransVirtuaisCalc() {
         });
         const tempos = [...ts].sort((a, b) => a - b);
         const k = {};
-        let usaSx = false, usaSy = false;
+        let usaSx = false, usaSy = false, usaFum = false;
         ['sc', 'x', 'y', 'op', 'sx', 'sy'].forEach(p => { k[p] = []; });
+        const kFum = [];
         tempos.forEach(T => {
             const p = veProps(base, T);
-            let x = p.x, y = p.y, sc = p.sc, op = p.op, sx = p.sx == null ? 1 : p.sx, sy = p.sy == null ? 1 : p.sy;
+            let x = p.x, y = p.y, sc = p.sc, op = p.op, sx = p.sx == null ? 1 : p.sx, sy = p.sy == null ? 1 : p.sy, fum = 0;
             v._tr.forEach(([j, papel, parte]) => {
                 if (T < j.ws - VE_EPS || T > j.we + VE_EPS) return;
                 const f = veTransFx(j, papel, T, parte), s = f.s == null ? 1 : f.s, fx = f.sx == null ? 1 : f.sx, fy = f.sy == null ? 1 : f.sy;
                 if (f.sx != null) usaSx = true;
                 if (f.sy != null) usaSy = true;
+                if (f.fum != null) { usaFum = true; fum = Math.max(fum, f.fum); }   // Fumaça (editor-fumaca.js)
                 if (VE_TR[j.t] && VE_TR[j.t].ancora) {   // a Posição já é o ponto de âncora: só a escala muda
                     x += (f.dx || 0) * W; y += (f.dy || 0) * H;
                 } else {
@@ -372,7 +374,12 @@ function veTransVirtuaisCalc() {
             k.sc.push({ t, v: sc, i: 'lin' }); k.x.push({ t, v: x, i: 'lin' });
             k.y.push({ t, v: y, i: 'lin' }); k.op.push({ t, v: op, i: 'lin' });
             k.sx.push({ t, v: sx, i: 'lin' }); k.sy.push({ t, v: sy, i: 'lin' });
+            kFum.push({ t, v: Math.round(fum * 1e5) / 1e3, i: 'lin' });
         });
+        if (usaFum && VE_FX.mo_fumaca) {
+            v.fx = (v.fx || []).filter(f => f.id !== 'trfum').concat([{ id: 'trfum', t: 'mo_fumaca', on: true, v: {} }]);
+            k['fx.trfum.prog'] = kFum;
+        }
         if (!usaSx) delete k.sx;
         if (!usaSy) delete k.sy;
         v.k = Object.assign({}, v.k || {}, k);
