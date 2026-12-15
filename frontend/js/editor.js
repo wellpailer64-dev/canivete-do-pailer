@@ -4244,6 +4244,11 @@ function veRenderProps() {
         if (row) row.hidden = aud || (adj && el.dataset.prop !== 'op');
     });
     $ve('ve-props').querySelectorAll('.ve-props-actions').forEach(el => { el.hidden = adj || aud; });
+    const flip = $ve('ve-prop-flip');
+    if (flip) {
+        flip.hidden = adj || aud;
+        flip.querySelectorAll('[data-flip]').forEach(b => b.classList.toggle('on', !!(c.p && c.p[b.dataset.flip === 'v' ? 'fv' : 'fh'])));
+    }
     const bm = $ve('ve-bm');
     if (bm) {
         if (!bm.options.length) bm.innerHTML = VE_BM.map(([k, nome, , grupo]) =>
@@ -4326,6 +4331,23 @@ function vePropsReset() {
     delete c.k;
     veRefresh();
 }
+
+// Espelhar (Horizontal/Vertical Flip): c.p.fh / c.p.fv. Vira a mídia antes dos efeitos (veFxRender) e vai na
+// exportação como o efeito 'espelho' (veFxExport → video_cutter._filtros_fx: hflip/vflip)
+function veEspelhar(eixo) {
+    const c = VE.clips[VE.sel];
+    if (!c) return;
+    const lista = veFxAlvos(c).filter(x => !veLocked(x) && !veIsAudio(x) && !veIsAdj(x));
+    if (!lista.length) { veAvisoBloqueio(); return; }
+    vePushHistory();
+    const k = eixo === 'v' ? 'fv' : 'fh', liga = !(c.p && c.p[k]);
+    lista.forEach(x => {
+        if (!x.p) x.p = veDefProps(x);
+        if (liga) x.p[k] = true; else delete x.p[k];
+    });
+    veRefresh();
+}
+function veEspelho(c) { const p = c && c.p; return p && (p.fh || p.fv) ? { h: !!p.fh, v: !!p.fv } : null; }
 
 function vePropsCenter() {
     const c = VE.clips[VE.sel];

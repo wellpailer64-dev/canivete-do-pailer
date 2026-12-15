@@ -989,7 +989,7 @@ const veBmAtivo = c => !!(c && c.bm && c.bm !== 'normal' && VE_BM_MAPA[c.bm]);
 const veBmGco = c => (veBmAtivo(c) ? VE_BM_MAPA[c.bm][2] : null);
 
 // Clipe de vídeo "puro": ocupa o quadro todo, sem efeitos (vai direto na base da exportação)
-function veIsPlain(c) { return veIsDefaultProps(c) && !veFxActive(c).length && !veBmAtivo(c) && !(typeof veMoTem === 'function' && veMoTem(c)); }
+function veIsPlain(c) { return !veEspelho(c) && veIsDefaultProps(c) && !veFxActive(c).length && !veBmAtivo(c) && !(typeof veMoTem === 'function' && veMoTem(c)); }
 // vídeo com transparência (.mov ProRes 4444/PNG, WebM com alfa): não cobre o que está embaixo
 function veTemAlfa(c) { const m = veMediaOf(c); return !!(m && m.info && m.info.alfa); }
 
@@ -998,6 +998,18 @@ function veTemAlfa(c) { const m = veMediaOf(c); return !!(m && m.info && m.info.
 // (em degraus de 1/8, para não recriar os canvases a cada quadro de uma escala animada)
 function veFxRender(c, src, sz, alvo, T) {
     const fx = veFxActive(c, T).filter(f => !VE_FX[f.t].constante && !VE_FX[f.t].ovt && !VE_FX[f.t].aoDesenhar);
+    const esp = typeof veEspelho === 'function' && veEspelho(c);
+    if (esp) {   // Espelhar: vira a mídia antes dos efeitos (como o Flip do Premiere)
+        const cw = src.videoWidth || src.naturalWidth || src.width || sz.w, ch = src.videoHeight || src.naturalHeight || src.height || sz.h;
+        const E = (VEFX._espelhoCv ||= document.createElement('canvas'));
+        if (E.width !== cw || E.height !== ch) { E.width = cw; E.height = ch; }
+        const x = E.getContext('2d');
+        x.setTransform(esp.h ? -1 : 1, 0, 0, esp.v ? -1 : 1, esp.h ? cw : 0, esp.v ? ch : 0);
+        x.clearRect(0, 0, cw, ch);
+        x.drawImage(src, 0, 0, cw, ch);
+        x.setTransform(1, 0, 0, 1, 0, 0);
+        src = E;
+    }
     if (!fx.length) return src;
     fx.sort((x, y) => (x.t === 'onda') - (y.t === 'onda'));   // Ondulação por último, como na exportação (_filtro_onda)
     let q = Math.min(1, 1920 / Math.max(sz.w, sz.h));
@@ -1065,13 +1077,14 @@ function veSombraAplicar(ctx, s, k) {
 
 // Para a exportação: [{t, v}] só dos efeitos ativos
 function veFxExport(c) {
-    return veFxActive(c).filter(f => !VE_FX[f.t].constante && !VE_FX[f.t].ovt).map(f => {
+    const esp = typeof veEspelho === 'function' && veEspelho(c);
+    return (esp ? [{ id: 'espelho', t: 'espelho', v: esp }] : []).concat(veFxActive(c).filter(f => !VE_FX[f.t].constante && !VE_FX[f.t].ovt).map(f => {
         const d = VE_FX[f.t], v = veFxValues(f);
         const o = d.exportar ? d.exportar(v) : v;
         // máscara do Luz e Cor rastreada: a janela anda (tempo da camada) — video_cutter._mascara_lc_video
         if (f.t === 'lc' && o.mask && typeof veLcMascaraAnim === 'function') { const an = veLcMascaraAnim(c, v); if (an) o.mask = an; }
         return { id: f.id, t: f.t, v: o };
-    });
+    }));
 }
 
 // Parâmetros de efeito animados que a exportação faz sozinha (animaFF): [{id, t, p: {param: [[t, v, interp, bezier]]}}]

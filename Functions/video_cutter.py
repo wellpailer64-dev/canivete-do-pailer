@@ -3969,7 +3969,11 @@ def _filtros_fx(fx, mw, mh, tag="x"):
         break
     for j, f in enumerate(fx or []):
         t, v = str(f.get("t")), f.get("v") or {}
-        if t == "blur":
+        if t == "espelho":   # Espelhar (editor.js veEspelhar): antes dos outros efeitos, como na prévia
+            flips = [n for n, on in (("hflip", v.get("h")), ("vflip", v.get("v"))) if on]
+            if flips:
+                out.append(",".join(flips))
+        elif t == "blur":
             # desfoque em % do lado menor da mídia: 100% = sigma de 5% do lado menor
             sigma = _num(v.get("amt"), 0, 100) * max(2, min(mw, mh)) / 2000.0
             if sigma >= 0.05:

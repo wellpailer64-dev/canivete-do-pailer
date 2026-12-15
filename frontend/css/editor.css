@@ -912,6 +912,13 @@ body.ve-resizing-y, body.ve-resizing-y * { cursor: ns-resize !important; user-se
 .ve-prop-num input::-webkit-inner-spin-button { opacity: .4; }
 .ve-prop-num i { position: absolute; right: 6px; font: normal 10px var(--ve-mono); color: var(--ve-faint); pointer-events: none; }
 .ve-props-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.ve-flip-btns { display: flex; gap: 6px; flex: 1; }
+.ve-flip-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px;
+    border-radius: 8px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: inherit; font: inherit; font-size: 12px;
+    cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.ve-flip-btn:hover { background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.2); }
+.ve-flip-btn.on { background: color-mix(in srgb, var(--primary) 22%, transparent); border-color: var(--primary); color: var(--primary); }
+.ve-flip-btn svg { flex: none; }
 .ve-tl-wrap.trim-hover, .ve-tl-wrap.trimming, .ve-tl-wrap.trimming * { cursor: ew-resize; }
 
 /* ---------- Nome do projeto na barra do editor ---------- */

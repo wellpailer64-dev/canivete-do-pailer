@@ -330,7 +330,7 @@ def _lc_ok(fx):
 # Cortar, Luma Key, Cantos arredondados e Básico 3D (transições Dividir/Chicote viram esses efeitos) também
 # Ondulação (Wave Warp): sozinha ou com Luz e Cor/Aberração/Desfoque vai em shader (_onda_passos); junto de um efeito
 # que desce, desce com ele (geq a cada quadro, vc._filtro_onda) e sobe na caixa com a margem
-_FX_HIBRIDO = ("key", "lc", "blur", "blur_radial", "bc", "ca", "mo_fill", "mo_inv", "mo_glow", "mo_grao", "crop", "luma", "rounded", "b3d", "onda", "zoom")
+_FX_HIBRIDO = ("espelho", "key", "lc", "blur", "blur_radial", "bc", "ca", "mo_fill", "mo_inv", "mo_glow", "mo_grao", "crop", "luma", "rounded", "b3d", "onda", "zoom")
 
 
 def _fx_hibrido(fx):
