@@ -496,7 +496,7 @@ function veLumaGl(a, w, h, lim, s, inv) {
         if (!gl) return null;
         const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
         const pr = gl.createProgram();
-        gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5+p.y*.5);gl_Position=vec4(p,0.,1.);}'));
+        gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
         gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision highp float;varying vec2 v;uniform sampler2D T;uniform vec3 L;void main(){vec4 c=texture2D(T,v);'
             + 'vec3 r=c.a>0.?c.rgb/c.a:vec3(0.);float y=dot(r,vec3(.2126,.7152,.0722));float k=clamp((y-L.x)/L.y,0.,1.);if(L.z>.5)k=1.-k;gl_FragColor=c*k;}'));
         gl.linkProgram(pr);
