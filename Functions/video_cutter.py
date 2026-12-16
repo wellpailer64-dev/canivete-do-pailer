@@ -3761,6 +3761,12 @@ def _cp_base(mw, mh, M, red):
     s = [f"format=rgba,pad={W}:{H}:{e}:{e}:color=black@0"]
     if red < 1:
         s.append(f"scale={max(2, round(W * red))}:{max(2, round(H * red))}:flags=area,scale={W}:{H}:flags=bilinear")
+        # o passa-baixa espalha a imagem na folga; o perspective repete a borda e o resto da caixa ficava com alfa
+        # 1-3% (retângulos escuros na Comp do Carlinhos, 2026-12-16): a moldura de fora volta a ser transparente
+        f = _CP_FOLGA
+        caixa = "drawbox=x={x}:y={y}:w={w}:h={h}:color=black@0:t=fill:replace=1"
+        s += [caixa.format(x=0, y=0, w=W, h=f), caixa.format(x=0, y=H - f, w=W, h=f),
+              caixa.format(x=0, y=0, w=f, h=H), caixa.format(x=W - f, y=0, w=f, h=H)]
     return s
 
 

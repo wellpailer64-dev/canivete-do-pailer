@@ -347,7 +347,8 @@ function veCompSig(seq) {
     // 3: camada de ajuste dentro da Comp deixava o fundo preto (o render corrigido precisa sair de novo)
     // 4: Luz suave e cor das camadas com mesclagem corrigidas na exportação (2026-10-02)
     // 5: camada com mãe/máscara dentro da Comp saía crua (Cor sólida do quadro inteiro, preta) — veMoAssar (2026-10-21)
-    const partes = [5, seq.w, seq.h, VE.fps, VE.path || '', +seq.dur || 0, clips,
+    // 6: Fixar cantos encolhido deixava a caixa da camada com alfa 1-3% (retângulos escuros) (2026-12-16)
+    const partes = [6, seq.w, seq.h, VE.fps, VE.path || '', +seq.dur || 0, clips,
         (tr.v || []).map(t => !!(t && t.hide)), (tr.a || []).map(t => !!(t && t.mute)),
         seq.legGravar !== false && (seq.legendas || []).length ? [seq.legendas, seq.legEstilo] : null, seq.master || null];
     return 'comp.' + vePrHash(JSON.stringify(partes));
