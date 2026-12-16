@@ -198,6 +198,23 @@ def no_app(arq, G, porta, abrir):
             app.terminate()
 
 
+REAL_VID = "D:/Kanivete/Testes/tmp/palm.mp4"          # celular na mão, tela com reflexo, giro rápido no fim
+REAL_GAB = "D:/Kanivete/Testes/scripts/palm/gab_bordas.json"   # gabarito por bordas (palm_gab_bordas.py, ~0,3 px)
+
+
+def real():
+    if not (os.path.exists(REAL_VID) and os.path.exists(REAL_GAB)):
+        print("  (vídeo real ausente: pulei)")
+        return
+    G = np.array(json.load(open(REAL_GAB))["cantos"], np.float64)[:101]   # TL TR BR BL; depois de 101 o gabarito não vale
+    fps = cv2.VideoCapture(REAL_VID).get(cv2.CAP_PROP_FPS)
+    c = G[0].tolist()
+    fr = rastrear_planar(REAL_VID, 0, (len(G) - 0.5) / fps, [c[0], c[1], c[3], c[2]], fps, reflexo=True, bordas=True)
+    e = np.array([np.linalg.norm(np.array(it[1:9]).reshape(4, 2)[[0, 1, 3, 2]] - G[k], axis=1) for k, it in enumerate(fr[:len(G)])])
+    ok(e.mean() < 0.7 and np.mean(e.max(1) > 2) < 0.03, "vídeo real (reflexo + ajustar às bordas)",
+       f"média {e.mean():.2f} px · quadros > 2 px: {int((e.max(1) > 2).sum())}/{len(e)}")
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser()
@@ -220,6 +237,7 @@ def main():
     ok(min(it[9] for it in fr) > 0.3, "confiança alta em todo o trecho", f"mín {min(it[9] for it in fr):.2f}")
     if a.app:
         no_app(arq, G, a.porta, not a.sem_abrir)
+    real()
     print("REPROVADO: " + ", ".join(erros) if erros else "TUDO OK")
     sys.exit(1 if erros else 0)
 

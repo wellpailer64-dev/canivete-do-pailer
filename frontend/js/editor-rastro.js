@@ -100,6 +100,7 @@ function veRtBarra() {
             </select>
             <span class="ve-rt-sep"></span>
             <label data-rt-so="planar" title="${veT('Tela com vídeo ou reflexo: segue só a moldura e os dedos em volta, ignorando o miolo')}"><input type="checkbox" data-rt="reflexo"> ${veT('Tela com reflexo')}</label>
+            <label data-rt-so="planar" title="${veT('Encaixa os 4 lados na borda nítida da tela/placa a cada quadro (subpixel; corrige deslize em giro rápido)')}"><input type="checkbox" data-rt="bordas"> ${veT('Ajustar às bordas')}</label>
             <select data-rt="alvo" title="${veT('Quem vai seguir o ponto')}"></select>
             <button data-rt="aplicar" class="ve-rt-forte">${veT('Aplicar')}</button>
             <button data-rt="limpar" title="${veT('Apagar o caminho rastreado')}">${veT('Limpar')}</button>
@@ -191,7 +192,7 @@ function veRtRastrear(dir, um) {
     VERT.job = { id: job, s0, a0, dir, n: 0 };
     VERT.bar.querySelector('[data-rt="parar"]').hidden = false;
     veRtInfo(veT('rastreando…'));
-    window.pywebview.api.ve_rastrear(path, t0, t1, caixa, planar && VERT.bar.querySelector('[data-rt="reflexo"]').checked ? 'planar:reflexo' : veRtModo(), VE.fps || 30, job);
+    window.pywebview.api.ve_rastrear(path, t0, t1, caixa, planar ? 'planar' + (VERT.bar.querySelector('[data-rt="reflexo"]').checked ? ':reflexo' : '') + (VERT.bar.querySelector('[data-rt="bordas"]').checked ? ':bordas' : '') : veRtModo(), VE.fps || 30, job);
 }
 
 function veRtParar() {

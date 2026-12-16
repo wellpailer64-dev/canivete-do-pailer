@@ -289,12 +289,91 @@ def _convexo(k):
     return all(x > 1 for x in s) or all(x < -1 for x in s)
 
 
-def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None, reflexo=False):
+def _reta_ransac(pts, lim=0.6, it=200):
+    r = np.random.default_rng(0)
+    best = None
+    for _ in range(it):
+        a, b = pts[r.choice(len(pts), 2, replace=False)]
+        d = b - a
+        nn = np.hypot(d[0], d[1])
+        if nn < 1:
+            continue
+        n = np.array([-d[1], d[0]]) / nn
+        inl = np.abs((pts - a) @ n) < lim
+        if best is None or inl.sum() > best.sum():
+            best = inl
+    if best is None or best.sum() < 0.6 * len(pts):
+        return None
+    q = pts[best]
+    c = q.mean(0)
+    _, _, vt = np.linalg.svd(q - c)
+    return c, vt[0]
+
+
+def _ajustar_bordas(g, Q, busca=6.0, sinais=None):
+    """Encaixa os 4 lados do quadrilátero (ordem sup.esq, sup.dir, inf.esq, inf.dir) na borda nítida mais próxima
+    (subpixel, reta RANSAC por lado: dedos e reflexos ficam de fora). Lado sem borda confiável fica como estava."""
+    P = np.float64(Q)[[0, 1, 3, 2]]
+    c = P.mean(0)
+    gf = cv2.GaussianBlur(g.astype(np.float32), (0, 0), 0.8)
+    ss = np.arange(-busca - 2, busca + 2.01, 0.25)
+    ts = np.linspace(0.12, 0.88, 60)
+    retas = []
+    for i in range(4):
+        a, b = P[i], P[(i + 1) % 4]
+        L = np.hypot(*(b - a))
+        if L < 20:
+            return Q
+        d = (b - a) / L
+        n = np.array([-d[1], d[0]])
+        if (c - a) @ n > 0:
+            n = -n
+        A = a[None, None] + ts[:, None, None] * (b - a) + ss[None, :, None] * n
+        v = cv2.remap(gf, A[..., 0].astype(np.float32), A[..., 1].astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        gr = np.gradient(v, axis=1)
+        if sinais is not None and len(sinais) == 4:
+            sinal = sinais[i]   # sentido da borda (escuro→claro ou o contrário) aprendido no 1º quadro
+        else:
+            sinal = 1.0 if np.abs(gr.clip(0)).sum() >= np.abs(gr.clip(None, 0)).sum() else -1.0
+            if sinais is not None:
+                sinais.append(sinal)
+        gr = gr * sinal
+        pts = []
+        for j in range(len(ts)):
+            gg = gr[j]
+            m0 = 8
+            cand = [m for m in range(m0, len(ss) - m0) if gg[m] > 6 and gg[m] >= gg[m - 1] and gg[m] >= gg[m + 1]
+                    and gg[m] > 0.5 * gg[m0:-m0].max()]
+            if not cand:
+                continue
+            m = max(cand, key=lambda m: gg[m] - 2.0 * abs(ss[m]))   # borda forte, perto da prevista
+            y0, y1, y2 = gg[m - 1], gg[m], gg[m + 1]
+            off = 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2 - 1e-9)
+            pts.append(A[j, m] + float(np.clip(off, -1, 1)) * 0.25 * n)
+        r = _reta_ransac(np.array(pts)) if len(pts) >= 15 else None
+        retas.append(r if r is not None else ((a + b) / 2, d))
+
+    def cruza(l1, l2):
+        M = np.array([l1[1], -l2[1]]).T
+        if abs(np.linalg.det(M)) < 1e-6:
+            return None
+        s_ = np.linalg.solve(M, l2[0] - l1[0])
+        return l1[0] + s_[0] * l1[1]
+    N = [cruza(retas[3], retas[0]), cruza(retas[0], retas[1]), cruza(retas[1], retas[2]), cruza(retas[2], retas[3])]
+    if any(x is None for x in N):
+        return Q
+    N = np.array(N)
+    if np.linalg.norm(N - P, axis=1).max() > busca * 1.5:
+        return Q
+    return np.float32(N[[0, 1, 3, 2]])
+
+
+def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None, reflexo=False, bordas=False):
     """Segue uma superfície plana (tela, placa, quadro, parede) pelos 4 cantos [[x, y] sup. esq., sup. dir., inf. esq.,
     inf. dir.] em px da mídia no instante t0. A cada quadro: LK quadro a quadro dá a estimativa; os pontos do quadro de
     REFERÊNCIA casados direto no atual (homografia RANSAC + mínimos quadrados) dão a posição sem deriva; quando a
     superfície muda muito de cara (poucos pontos casam), o quadro atual vira a referência nova. Os cantos podem sair
-    da imagem (a homografia continua valendo). reflexo=True: segue só a moldura em volta (tela com vídeo/reflexo). Item por quadro: [t, x1, y1, x2, y2, x3, y3, x4, y4, conf]."""
+    da imagem (a homografia continua valendo). reflexo=True: segue só a moldura em volta (tela com vídeo/reflexo). bordas=True: no fim de cada quadro encaixa os lados na borda nítida (subpixel) e corrige a pose. Item por quadro: [t, x1, y1, x2, y2, x3, y3, x4, y4, conf]."""
     from Functions.video_cutter import probe
     info = probe(path)
     W, H = max(2, info["width"] or 1920), max(2, info["height"] or 1080)
@@ -313,6 +392,7 @@ def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None, 
     ant = pa = None
     falhas = 0
     out = []
+    sinais = []
     for t, g in _quadros(path, t0, t1, taxa, larg, alt):
         if stop is not None and stop.is_set():
             raise InterruptedError("Cancelado.")
@@ -322,6 +402,8 @@ def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None, 
             if rp is None:
                 raise ValueError("Pouco detalhe dentro dos 4 cantos para rastrear (aumente a área ou escolha outro quadro).")
             pa = rp.copy()
+            if bordas:
+                _ajustar_bordas(g, Q0, sinais=sinais)
         else:
             # 1) estimativa: quadro anterior → atual
             est = Hinc @ Hc
@@ -372,6 +454,10 @@ def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None, 
             if not _convexo(Qn):   # estimativa absurda: segue o passo anterior
                 novo, conf = Hinc @ Hc, 0.0
                 Qn = cv2.perspectiveTransform(Q0.reshape(-1, 1, 2), novo).reshape(4, 2)
+            if bordas and conf > 0:
+                Qb = _ajustar_bordas(g, Qn, sinais=sinais)
+                if Qb is not Qn:
+                    novo = cv2.getPerspectiveTransform(np.float32(Q0), np.float32(Qb)).astype(float)
             Hinc = novo @ np.linalg.inv(Hc)
             Hc = novo / novo[2, 2]
             # 3) referência nova: superfície mudou de cara (poucos casam) ou mudou muito de tamanho/forma

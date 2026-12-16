@@ -666,4 +666,5 @@ API: `VEPIN_API.pino(ref,x,y) / mover(ref,j,x,y) / apagar / loop / lista`.
 ## Rastreio planar e Fixar cantos (corner pin)
 - Efeito `cpin` (Perspectiva › Fixar cantos, `frontend/js/editor-cpin.js`; exportação `video_cutter._cpin_filtro/_cpin_animado`): 4 cantos em % da mídia, animáveis; "Editar cantos no monitor" = 4 alças. API: `VECP_API.aplicar(i, cantos)`, `.canto`, `.cantos(i)`.
 - Rastreador › modo "Planar (4 cantos)" (`editor-rastro.js` + `Functions/rastreador.rastrear_planar`): referência deformada para a pose estimada + LK do resíduo (sem deriva). Aplicar a um clipe = Fixar cantos com quadros-chave. API: `VERT_API.abrir(i)`, `.modo('planar')`, `.cantos(q)`, `.rastrear(1)`, `.aplicar(iAlvo)`.
-- Testes: `testes/teste_planar.py [--app]` (gabarito sintético: 0,04 px médio), `testes/teste_cpin.py` (prévia × OpenCV × exportação).
+- Opções do planar: "Tela com reflexo" (modo `planar:reflexo`) e "Ajustar às bordas" (`:bordas`, `_ajustar_bordas`: encaixa os lados na borda nítida, sentido da borda fixo do 1º quadro; 0,42 px no celular real). Não usar em superfície sem borda nítida (piora no sintético).
+- Testes: `testes/teste_planar.py [--app]` (gabarito sintético: 0,04 px médio; vídeo real D:/Kanivete/Testes/tmp/palm.mp4 + gabarito por bordas D:/Kanivete/Testes/scripts/palm_gab_bordas.py), `testes/teste_cpin.py` (prévia × OpenCV × exportação).
