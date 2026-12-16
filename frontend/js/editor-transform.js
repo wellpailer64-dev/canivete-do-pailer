@@ -223,6 +223,7 @@ function veTfDesenhar(ctx, cv, pv) {
     if (typeof veMoOverlay === 'function') veMoOverlay(ctx, pv);   // máscaras e caneta (editor-motion.js)
     if (typeof veCamOverlay === 'function') veCamOverlay(ctx, pv);   // Caneta de caminho em edição (editor-caminho.js)
     if (typeof vePinOverlay === 'function' && vePinOverlay(ctx, pv)) return;   // Pin de marionete (editor-pin.js)
+    if (typeof veCpOverlay === 'function' && veCpOverlay(ctx, pv)) return;   // Fixar cantos: 4 alças (editor-cpin.js)
     if (typeof veRtOverlay === 'function' && veRtOverlay(ctx, pv)) return;   // Rastreador: a caixa no lugar das alças
     if (typeof veLcMkOverlay === 'function' && veLcMkOverlay(ctx, pv)) return;   // Luz e Cor: contorno da janela (Power Window) no lugar das alças
     const g = veTfGrupo();

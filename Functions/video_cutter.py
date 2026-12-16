@@ -2503,14 +2503,16 @@ def _corte_animado(f, mw, mh, dur, fps, nome):
                      caixa.format(n=nome, s="t", x=0, y=mh, w=mw, h=1), caixa.format(n=nome, s="b", x=0, y=mh, w=mw, h=1)])
 
 
-def _fx_animados(fxk, mw, mh, dur, fps, nome):
+def _fx_animados(fxk, mw, mh, dur, fps, nome, n0=0):
     """Parâmetros de efeito animados (editor-fx.js veFxKfExport) que o ffmpeg faz sozinho: o Desfoque gaussiano e o
     Cortar. O gblur recebe o sigma de cada quadro por sendcmd (mesma conta da prévia: 100% = sigma de 5% do lado menor).
-    Devolve o filtro (ou None). O tempo conta do início da camada, como a opacidade animada."""
+    Devolve o filtro (ou None). O tempo conta do início da camada, como a opacidade animada. Fixar cantos animado
+    vai por último (perspective por número do quadro; n0 = quadros que o bloco pulou)."""
     cortes = [_corte_animado(f, mw, mh, dur, fps, f"{nome}c{j}") for j, f in enumerate(fxk or [])
               if f.get("t") == "crop" and f.get("p")]
     desf = _desfoque_animado(fxk, mw, mh, dur, fps, nome)
-    partes = cortes + ([desf] if desf else [])
+    cantos = [_cpin_animado(f, mw, mh, dur, fps, n0) for f in fxk or [] if f.get("t") == "cpin" and f.get("p")]
+    partes = cortes + ([desf] if desf else []) + cantos
     return ",".join(partes) if partes else None
 
 
@@ -3668,6 +3670,199 @@ def _b3d_cantos(v, w, h, folga=0):
     return out
 
 
+# ───────────────────── Fixar cantos (Corner Pin; frontend/js/editor-cpin.js faz as MESMAS contas) ─────────────────────
+_CP_CHAVES = ("x1", "y1", "x2", "y2", "x3", "y3", "x4", "y4")
+_CP_PADRAO = {"x1": 0, "y1": 0, "x2": 100, "y2": 0, "x3": 0, "y3": 100, "x4": 100, "y4": 100}
+_CP_FOLGA = 2   # borda transparente antes do perspective (ele repete a borda: repete transparente) = borda suave
+
+
+def _cp_cantos(v, mw, mh):
+    """Cantos (sup. esq., sup. dir., inf. esq., inf. dir.) em px da mídia; os valores são % da mídia."""
+    g = lambda k: _num(v.get(k), -400, 500, _CP_PADRAO[k])
+    return [(g(f"x{i}") / 100.0 * mw, g(f"y{i}") / 100.0 * mh) for i in (1, 2, 3, 4)]
+
+
+def _cp_neutro(v):
+    return all(abs(_num(v.get(k), -400, 500, _CP_PADRAO[k]) - _CP_PADRAO[k]) < 1e-6 for k in _CP_CHAVES)
+
+
+def _cp_convexo(k):
+    """Quadrilátero convexo e não degenerado (na ordem da volta: 1, 2, 4, 3)?"""
+    p = [k[0], k[1], k[3], k[2]]
+    s = []
+    for i in range(4):
+        (ax, ay), (bx, by), (cx, cy) = p[i], p[(i + 1) % 4], p[(i + 2) % 4]
+        s.append((bx - ax) * (cy - by) - (by - ay) * (cx - bx))
+    return all(x > 1e-6 for x in s) or all(x < -1e-6 for x in s)
+
+
+def _cp_homog(src, dst):
+    """Homografia (8 coef.) que leva os 4 pontos src aos 4 dst: X = (a·x + b·y + c) / (g·x + h·y + 1)."""
+    A, B = [], []
+    for (x, y), (X, Y) in zip(src, dst):
+        A.append([x, y, 1, 0, 0, 0, -x * X, -y * X]); B.append(X)
+        A.append([0, 0, 0, x, y, 1, -x * Y, -y * Y]); B.append(Y)
+    n = 8
+    for c in range(n):   # Gauss com pivô (a prévia faz o mesmo)
+        p = max(range(c, n), key=lambda r: abs(A[r][c]))
+        if abs(A[p][c]) < 1e-12:
+            return None
+        A[c], A[p] = A[p], A[c]
+        B[c], B[p] = B[p], B[c]
+        for r in range(n):
+            if r != c and A[r][c]:
+                k = A[r][c] / A[c][c]
+                for j in range(c, n):
+                    A[r][j] -= k * A[c][j]
+                B[r] -= k * B[c]
+    return [B[i] / A[i][i] for i in range(n)]
+
+
+def _cp_pt(H, x, y):
+    w = H[6] * x + H[7] * y + 1
+    return (H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w, w
+
+
+def _cp_margem(k, mw, mh):
+    """Px de cada lado que os cantos levam para fora da mídia (a camada cresce igual dos 4 lados, como na prévia)."""
+    ext = max(0.0, -min(x for x, _ in k), max(x for x, _ in k) - mw, -min(y for _, y in k), max(y for _, y in k) - mh)
+    return int(math.ceil(ext)) + 2 if ext > 1e-6 else 0
+
+
+def _cp_reducao(k, mw, mh):
+    """Encolhendo muito (vídeo 1920 numa tela de celular de 300 px) a amostragem linear serrilha: a fonte passa antes
+    por uma cópia menor (passa-baixa). Fator ≤ 1 (1 = nada); a prévia usa o mesmo número."""
+    sx = max(math.hypot(k[1][0] - k[0][0], k[1][1] - k[0][1]), math.hypot(k[3][0] - k[2][0], k[3][1] - k[2][1])) / max(1, mw)
+    sy = max(math.hypot(k[2][0] - k[0][0], k[2][1] - k[0][1]), math.hypot(k[3][0] - k[1][0], k[3][1] - k[1][1])) / max(1, mh)
+    r = min(1.0, max(sx, sy) * 1.5)
+    return 1.0 if r > 0.66 else max(0.02, r)
+
+
+def _cp_destinos(k, mw, mh, M):
+    """Onde vão os cantos do quadro com margem M + folga (o que o perspective recebe), em px desse quadro. None se não dá."""
+    if not _cp_convexo(k):
+        return None
+    H = _cp_homog([(0, 0), (mw, 0), (0, mh), (mw, mh)], k)
+    if H is None:
+        return None
+    e = M + _CP_FOLGA
+    out = []
+    for x, y in ((-e, -e), (mw + e, -e), (-e, mh + e), (mw + e, mh + e)):
+        X, Y, w = _cp_pt(H, x, y)
+        if w <= 1e-6:
+            return None
+        out.append((X + e, Y + e))
+    return out
+
+
+def _cp_base(mw, mh, M, red):
+    e = M + _CP_FOLGA
+    W, H = mw + 2 * e, mh + 2 * e
+    s = [f"format=rgba,pad={W}:{H}:{e}:{e}:color=black@0"]
+    if red < 1:
+        s.append(f"scale={max(2, round(W * red))}:{max(2, round(H * red))}:flags=area,scale={W}:{H}:flags=bilinear")
+    return s
+
+
+def _cpin_filtro(v, mw, mh):
+    """Fixar cantos fixo: margem, folga, (passa-baixa), perspective e corte de volta ao tamanho com margem."""
+    if _cp_neutro(v):
+        return None
+    k = _cp_cantos(v, mw, mh)
+    M = _cp_margem(k, mw, mh)
+    d = _cp_destinos(k, mw, mh, M)
+    if d is None:
+        return "format=rgba,colorchannelmixer=aa=0"
+    pts = ":".join(f"{x:.4f}:{y:.4f}" for x, y in d)
+    return ",".join(_cp_base(mw, mh, M, _cp_reducao(k, mw, mh)) + [
+        f"format=gbrap,perspective={pts}:interpolation=linear:sense=destination",
+        f"crop={mw + 2 * M}:{mh + 2 * M}:{_CP_FOLGA}:{_CP_FOLGA},format=rgba"])
+
+
+def _cp_reduzir(vals, tol):
+    """Douglas-Peucker num valor por quadro → índices que bastam para a reta entre eles reproduzir tudo (± tol)."""
+    n = len(vals)
+    if n < 3:
+        return list(range(n))
+    manter = [False] * n
+    manter[0] = manter[-1] = True
+    pilha = [(0, n - 1)]
+    while pilha:
+        a, b = pilha.pop()
+        pior, dm = -1, tol
+        for i in range(a + 1, b):
+            d = abs(vals[i] - (vals[a] + (vals[b] - vals[a]) * (i - a) / (b - a)))
+            if d > dm:
+                pior, dm = i, d
+        if pior > 0:
+            manter[pior] = True
+            pilha += [(a, pior), (pior, b)]
+    return [i for i in range(n) if manter[i]]
+
+
+def _cp_expr_quadros(vals, var):
+    """Expressão (árvore balanceada de if) que dá vals[n] no quadro n e a reta entre os quadros guardados."""
+    idx = _cp_reduzir(vals, 0.004)
+    trechos = [(None, f"{vals[idx[0]]:.4f}")]
+    for a, b in zip(idx, idx[1:]):
+        va, vb = vals[a], vals[b]
+        trechos.append((a, f"{va:.4f}" if abs(vb - va) < 1e-6 else f"({va:.4f}+{(vb - va) / (b - a):.6f}*({var}-{a}))"))
+    trechos.append((idx[-1], f"{vals[idx[-1]]:.4f}"))
+    trechos = [x for j, x in enumerate(trechos) if j == 0 or x[1] != trechos[j - 1][1]]
+
+    def arvore(lo, hi):
+        if lo == hi:
+            return trechos[lo][1]
+        meio = (lo + hi + 1) // 2
+        return f"if(lt({var},{trechos[meio][0]}),{arvore(lo, meio - 1)},{arvore(meio, hi)})"
+    return arvore(0, len(trechos) - 1)
+
+
+def _cpin_animado(f, mw, mh, dur, fps, n0=0):
+    """Fixar cantos com quadros-chave: os cantos de cada quadro (mesma interpolação da prévia) viram a posição dos 4
+    cantos do quadro com margem, por quadro; o perspective (eval=frame) lê pelo número do quadro `in` (+ n0 = quadros
+    que o bloco pulou). A margem e o passa-baixa valem para o clipe todo (o tamanho não pode mudar no meio)."""
+    v, p = f.get("v") or {}, f.get("p") or {}
+    curvas = {k: _pts_kf(p.get(k)) for k in _CP_CHAVES}
+    fps = float(fps)
+    n = int(dur * fps) + 2
+    quadros = []
+    for i in range(n):
+        t = (i + n0) / fps
+        vv = {k: (_valor_kf(curvas[k], t) if curvas[k] else v.get(k, _CP_PADRAO[k])) for k in _CP_CHAVES}
+        quadros.append(_cp_cantos(vv, mw, mh))
+    M = max(_cp_margem(k, mw, mh) for k in quadros)
+    red = min(_cp_reducao(k, mw, mh) for k in quadros)
+    dest, ult = [], None
+    for k in quadros:
+        d = _cp_destinos(k, mw, mh, M)
+        if d is None:   # quadro impossível (cantos cruzados): segura o último bom
+            d = ult
+        dest.append(d)
+        ult = d if d is not None else ult
+    primeiro = next((d for d in dest if d is not None), None)
+    if primeiro is None:
+        return "format=rgba,colorchannelmixer=aa=0"
+    dest = [d if d is not None else primeiro for d in dest]
+    # `in` do perspective já vale 1 no primeiro quadro (o contador sobe antes da conta): quadro n = in − 1
+    var = f"(in-{1 - int(n0)})" if n0 < 1 else f"(in+{int(n0) - 1})"
+    exprs = []
+    for c in range(4):
+        for e in range(2):
+            exprs.append(_cp_expr_quadros([d[c][e] for d in dest], var))
+    pts = ":".join(f"{nm}='{ex}'" for nm, ex in zip(("x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"), exprs))
+    return ",".join(_cp_base(mw, mh, M, red) + [
+        f"format=gbrap,perspective={pts}:interpolation=linear:sense=destination:eval=frame",
+        f"crop={mw + 2 * M}:{mh + 2 * M}:{_CP_FOLGA}:{_CP_FOLGA},format=rgba"])
+
+
+def _cpin_ativo(fx, fxk=None):
+    """A camada tem Fixar cantos que mexe (muda o tamanho do quadro: sem redução prévia nem recorte ao visível)?"""
+    if any(f.get("t") == "cpin" and f.get("p") for f in fxk or []):
+        return True
+    return any(f.get("t") == "cpin" and f.get("on") is not False and not _cp_neutro(f.get("v") or {}) for f in fx or [])
+
+
 _bbox_cache = {}
 
 
@@ -4158,6 +4353,11 @@ def _filtros_fx(fx, mw, mh, tag="x"):
                 out.append(f"format=rgba,pad=iw+{2 * folga}:ih+{2 * folga}:{folga}:{folga}:color=black@0,"
                            f"format=gbrap,perspective={pts}:interpolation=linear:sense=destination,"
                            f"crop={mw}:{mh}:{folga}:{folga},format=rgba")
+        elif t == "cpin":
+            # Fixar cantos (editor-cpin.js veCpDraw): os 4 cantos em % da mídia; a camada cresce a margem dos 4 lados
+            r = _cpin_filtro(v, mw, mh)
+            if r:
+                out.append(r)
         elif t == "lc":
             # Luz e Cor: cor pela LUT (trilinear, igual à textura 3D da prévia), depois nitidez e vinheta
             # Máscara: a cópia original segue em paralelo e volta no fim pela máscara (maskedmerge)
@@ -5118,7 +5318,8 @@ def _exportar_video(path, segmentos, formato_saida="mp4", qualidade="medium", re
             # vídeo (mais que os 13 cortes juntos; projeto Depoimentos do Carlinhos, 2026-10-08)
             pulso = _ca_pulso_max(c.get("ca"))
             if (c["tipo"] == "video" and not c["fx"] or img_fixa) and ("sc" in kf or pulso > 1) and not sx and not sy \
-                    and (not ca["sc"] or pulso > 1) and not _onda_ativa(c["fx"]):   # a onda mede em px da mídia
+                    and (not ca["sc"] or pulso > 1) and not _onda_ativa(c["fx"]) \
+                    and not _cpin_ativo(c["fx"], c.get("fxk")):   # a onda e o Fixar cantos medem em px da mídia
                 maior = (max(p[1] for p in kf["sc"]) if "sc" in kf else c["sc"]) * pulso
                 if maior < 0.95:
                     pre_red = max(0.01, maior)
@@ -5167,7 +5368,7 @@ def _exportar_video(path, segmentos, formato_saida="mp4", qualidade="medium", re
             # efeito com parâmetro animado (Desfoque): sai dos fixos e roda quadro a quadro, antes da escala (px da mídia)
             fxk = c.get("fxk") or []
             ids_anim = {f.get("id") for f in fxk if f.get("id")}
-            fx_anim = _fx_animados(fxk, c["mw"], c["mh"], c["dur"], fps, f"bl{n}")
+            fx_anim = _fx_animados(fxk, c["mw"], c["mh"], c["dur"], fps, f"bl{n}", int(round(float(c.get("pula") or 0) * float(fps))))
             if fx_anim:
                 ordem.insert(0, fx_anim)
             # Ondulação: depois dos outros efeitos e a cada quadro (numa imagem parada, depois de repetir o quadro)
@@ -5181,7 +5382,7 @@ def _exportar_video(path, segmentos, formato_saida="mp4", qualidade="medium", re
             # do recorte: com eles, não recorta
             recorte = []
             if c["tipo"] == "imagem" and not c.get("seq") and not fx_anim and not any(
-                    f.get("t") in ("blur", "b3d", "onda") and f.get("on") is not False for f in c["fx"]):
+                    f.get("t") in ("blur", "b3d", "onda", "cpin") and f.get("on") is not False for f in c["fx"]):
                 bb = _bbox_alfa(c["path"])
                 if bb and abs(bb[4] - c["mw"]) <= 1 and abs(bb[5] - c["mh"]) <= 1:
                     x0, y0, w0, h0, Wi, Hi = bb
@@ -5244,7 +5445,7 @@ def _exportar_video(path, segmentos, formato_saida="mp4", qualidade="medium", re
                 filtros_clip.append(f"tpad=stop_mode=clone:stop_duration={_tempo_ffmpeg(frame_dur)}")
             if c["tipo"] == "imagem" and not c.get("seq") and fixa:
                 cadeia = f"{src}fps=fps={fps}:start_time=0"
-            elif c["tipo"] == "video" and not efeitos and not fx_onda and not giro and not opac and not bm \
+            elif c["tipo"] == "video" and not efeitos and not fx_anim and not fx_onda and not giro and not opac and not bm \
                     and pixfmt in ("yuv420p", "yuv444p") and not _clipe_tem_alfa(c["path"] or path):
                 # clipe opaco só cortado/redimensionado/posicionado: fica em YUV do começo ao fim. A ida e volta para
                 # RGBA (quadro inteiro, 2 conversões por quadro) não muda nada na imagem e era o mais caro do grafo.
