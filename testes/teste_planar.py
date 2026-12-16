@@ -192,6 +192,16 @@ def no_app(arq, G, porta, abrir):
             _cv.fillConvexPoly(gt, np.round(np.float32(G[60])[[0, 1, 3, 2]] / 2).astype(np.int32), 1)
             iou = float((mm & (gt > 0)).sum() / max(1, (mm | (gt > 0)).sum()))
             ok(iou > 0.97, "prévia: a cor cobre a superfície", f"IoU {iou:.3f}")
+            # Dedos por cima com Limite 0: a cópia cobre tudo, mas só dentro da superfície (fosco = alfa do alvo)
+            pg.evaluate("VERT_API.abrir(0)")
+            trd = pg.evaluate("i => VERT_API.dedos(i, 0, 1)", ic)
+            pg.evaluate("VERT_API.fechar()")
+            ok(isinstance(trd, int), "Dedos por cima cria a cópia", f"V{trd}")
+            img2 = png(pg.evaluate(MONITOR, 60 / FPS))
+            m2 = magenta(img2)
+            dentro = float((m2 & (gt > 0)).sum() / max(1, (gt > 0).sum()))
+            dif_fora = float(np.abs(img2.astype(int) - img.astype(int))[gt == 0].mean())
+            ok(dentro < 0.02 and dif_fora < 2, "Dedos por cima: cópia só dentro da superfície", f"cor restante {dentro:.3f} · fora mudou {dif_fora:.2f}")
             ok(not errs, "sem erro de JS", "; ".join(errs)[:300])
     finally:
         if app:

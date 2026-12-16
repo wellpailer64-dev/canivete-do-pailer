@@ -103,6 +103,7 @@ function veRtBarra() {
             <label data-rt-so="planar" title="${veT('Encaixa os 4 lados na borda nítida da tela/placa a cada quadro (subpixel; corrige deslize em giro rápido)')}"><input type="checkbox" data-rt="bordas"> ${veT('Ajustar às bordas')}</label>
             <select data-rt="alvo" title="${veT('Quem vai seguir o ponto')}"></select>
             <button data-rt="aplicar" class="ve-rt-forte">${veT('Aplicar')}</button>
+            <button data-rt="dedos" data-rt-so="planar" title="${veT('Cópia do vídeo por cima, só dentro da superfície e sem o escuro da tela (Luma Key): dedos e mãos passam na frente do clipe preso')}">${veT('Dedos por cima')}</button>
             <button data-rt="limpar" title="${veT('Apagar o caminho rastreado')}">${veT('Limpar')}</button>
             <button data-rt="ok" title="${veT('Concluir (Esc)')}">✓</button>
             <span class="ve-rt-info"></span>`;
@@ -115,6 +116,7 @@ function veRtBarra() {
             if (k === 'frente' || k === 'tras' || k === 'frente1' || k === 'tras1') veRtRastrear(k.startsWith('frente') ? 1 : -1, k.endsWith('1'));
             else if (k === 'parar') veRtParar();
             else if (k === 'aplicar') veRtAplicar(b.querySelector('[data-rt="alvo"]').value);
+            else if (k === 'dedos') veRtDedos(b.querySelector('[data-rt="alvo"]').value);
             else if (k === 'limpar') { vePushHistory(); const rt = veRtDados(); if (rt) veRtGuardar({ ...rt, pts: [] }); veRtInfo(); veDrawMonitorSoon(); }
             else if (k === 'ok') veRtFechar();
         });
@@ -534,7 +536,30 @@ setInterval(() => { if (VERT.ativo && (!veRtClipe() || !veRtFx(veRtClipe()))) ve
     };
 })();
 
+// Dedos por cima: cópia do clipe rastreado numa trilha acima do alvo planar, com Luma Key (some o escuro da tela) e
+// fosco de trilha = alfa do alvo (só aparece dentro da superfície). Ajuste fino no Luma Key da cópia.
+function veRtDedos(alvo, lim = 30, suave = 12) {
+    const c = veRtClipe(), g = alvo === 'nulo' ? null : VE.clips[+alvo];
+    if (!c || !g || veIsAudio(g) || veIsAdj(g) || typeof veCpFx !== 'function' || !veCpFx(g)) { veToast(veT('Dedos por cima: aplique o planar a um clipe antes')); return null; }
+    const a = c.st, b = veEnd(c), acima = veTrackIndexes().filter(k => k > g.tr);
+    let tr = acima.find(k => !veTrkLocked(k) && veTrackFree(k, a, b, c));
+    if (tr == null) { tr = Math.max(veTrackCount(), g.tr + 1); veEnsureTrackIndex(tr); }
+    vePushHistory();
+    const n = veCopiaClipe(c);
+    delete n.uid; delete n.pai;
+    n.tr = tr;
+    n.fx = (n.fx || []).filter(f => f.t !== 'rastro');
+    n.fx.push({ id: veFxNewId(), t: 'luma', on: true, v: { lim, suave, inv: 0 } });
+    n.mt = { modo: 'alfa', uid: veMoUid(g) };
+    vePlaceClip(n);
+    if (typeof veCacheInvalidate === 'function') veCacheInvalidate();
+    veRefresh();
+    veToast(`${veT('Dedos por cima em')} V${tr + 1} (${veT('ajuste o Limite do Luma Key se sobrar tela ou faltar dedo')})`);
+    return tr;
+}
+
 window.VERT_API = {
+    dedos: (alvo, lim, suave) => veRtDedos(String(alvo), lim, suave),
     abrir: i => veRtAbrir(VE.clips[i]),
     cantos: q => { const rt = veRtDados(); vePushHistory(); veRtGuardar({ ...rt, q, tb: veRtTl(veRtClipe()) }); veDrawMonitorSoon(); },
     modo: m => { const c = veRtClipe(), f = veRtFx(c); const i = VE_RT_MODOS.indexOf(m); if (!f || i < 0) return false; c.fx = c.fx.map(x => x.id === f.id ? { ...x, v: { ...x.v, modo: i } } : x); const rt = veRtDados(); if (rt) veRtGuardar({ ...veRtQPadrao(c, rt), pts: (rt.pts || []).filter(q => veRtEhQ(q) === (m === 'planar')) }); veRtBarra(); return true; },
