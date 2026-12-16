@@ -4645,6 +4645,8 @@ function veExportPlan(emFaixa, faixa) {
     // transições (editor-trans.js): o plano sai dos clipes estendidos e animados
     const orig = VE.clips, dur0 = VE.dur, f = faixa || (emFaixa ? veExportFaixa() : null);
     if (typeof veOvtSigs === 'function') VEOVT.sigs = veOvtSigs();   // sobreposições prontas (editor-ovt.js)
+    // exportação: nenhuma transição de sobreposição sai vazia sem aviso (para com o nome dela)
+    if (emFaixa && !faixa && typeof veOvtConferirPlano === 'function') veOvtConferirPlano(f);
     const virt = typeof veFumDividir === 'function' ? veFumDividir(veTransVirtuais()) : veTransVirtuais();
     VE.clips = f ? veRecortarClips(virt, f.a, f.b) : virt;
     if (f) VE.dur = f.b - f.a;

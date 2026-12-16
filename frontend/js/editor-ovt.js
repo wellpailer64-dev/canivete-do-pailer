@@ -398,21 +398,50 @@ async function veOvtProntas(faixa, msg, soPlano = false) {
     const api = window.pywebview && window.pywebview.api;
     const lista = VE.clips.filter(c => veIsAdj(c) && !veOculto(c) && veOvtFx(c).length && (!faixa || (c.st < faixa.b && veEnd(c) > faixa.a)))
         .sort((x, y) => x.tr - y.tr || x.st - y.st);   // de baixo para cima: a de cima usa as de baixo já prontas
-    if (!lista.length || !api || !api.ve_ovt_render) return;
+    // exportação (msg presente): transição que não fica pronta PARA a exportação com o motivo. Antes só um aviso
+    // passageiro e o render saía sem ela — a cena de baixo seguia inteira no corte (créditos O Rap Manda, 2026-12-16)
+    const estrito = !!msg;
+    if (!lista.length) return;
+    if (!api || (!soPlano && !api.ve_ovt_render)) {
+        if (estrito) throw new Error(veT('Transições de sobreposição indisponíveis nesta janela'));
+        return;
+    }
+    const falhas = [];
     for (let i = 0; i < lista.length; i++) {
         const c = lista[i], sig = veOvtSig(c);
         if (VEOVT.arq.has(sig) || (soPlano && VEOVT.jobs.has(sig))) continue;
         if (msg && !soPlano) msg(`${veT('Transições de sobreposição')} ${i + 1}/${lista.length}...`);
-        try {
-            const job = await veOvtJob(c), h = 'ovt.' + vePrHash(JSON.stringify([4, job]));
-            if (soPlano) { VEOVT.jobs.set(sig, { job, h, base: vePrPrefs().dir }); continue; }
-            const r = await api.ve_ovt_render(vePrPrefs().dir, h, job);
-            if (r && r.success) VEOVT.arq.set(sig, r.path);
-            else if (!(r && r.cancelled)) veToast(`${veT('Falha na transição')} ${veOvtNome(c)}: ${(r && r.error) || ''}`);
-        } catch (e) {
-            veToast(`${veT('Falha na transição')} ${veOvtNome(c)}: ${(e && e.message) || e}`);
+        let erro = '';
+        for (let tent = 0; tent < 2; tent++) {   // 2ª tentativa: falha passageira (mídia ainda carregando, render ocupado)
+            try {
+                const job = await veOvtJob(c), h = 'ovt.' + vePrHash(JSON.stringify([4, job]));
+                if (soPlano) { VEOVT.jobs.set(sig, { job, h, base: vePrPrefs().dir }); erro = ''; break; }
+                const r = await api.ve_ovt_render(vePrPrefs().dir, h, job);
+                if (r && r.success) { VEOVT.arq.set(sig, r.path); erro = ''; break; }
+                if (r && r.cancelled) throw new Error(veT('Exportação cancelada'));
+                erro = (r && r.error) || veT('sem resposta');
+            } catch (e) {
+                if (/cancelad/i.test(String(e && e.message))) throw e;
+                erro = (e && e.message) || String(e);
+            }
+        }
+        if (erro) {
+            falhas.push(`${veOvtNome(c)} (${veShort(c.st)}): ${erro}`);
+            if (!estrito) veToast(`${veT('Falha na transição')} ${veOvtNome(c)}: ${erro}`);
         }
     }
+    if (estrito && falhas.length) throw new Error(`${veT('Falha na transição')} ${falhas.join(' · ')}`);
+}
+
+// Conferência do plano: toda camada com transição de sobreposição tem o vídeo pronto ou o plano da placa.
+// Sem isso ela sairia vazia (só a cena de baixo) — a exportação para antes de começar.
+function veOvtConferirPlano(faixa) {
+    const falta = VE.clips.filter(c => veIsAdj(c) && !veOculto(c) && veOvtFx(c).length
+                                  && (!faixa || (c.st < faixa.b && veEnd(c) > faixa.a))).filter(c => {
+        const sig = VEOVT.sigs && VEOVT.sigs.get(c);
+        return !sig || !(VEOVT.arq.has(sig) || VEOVT.jobs.has(sig));
+    });
+    if (falta.length) throw new Error(`${veT('Transição não ficou pronta')}: ${falta.map(c => `${veOvtNome(c)} (${veShort(c.st)})`).join(', ')}`);
 }
 
 // Plano de exportação (veExportPlanClips): a camada vira o vídeo pronto do trecho (com os outros efeitos dela)
