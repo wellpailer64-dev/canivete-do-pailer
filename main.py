@@ -199,9 +199,10 @@ def select_folder(tool):
     return {"success": False}
 
 
-def select_file(tool):
+def select_file(tool, directory=None):
     if _window:
-        result = _window.create_file_dialog(_file_dialog_kind("OPEN", webview.OPEN_DIALOG))
+        kw = {"directory": directory} if directory and os.path.isdir(directory) else {}
+        result = _window.create_file_dialog(_file_dialog_kind("OPEN", webview.OPEN_DIALOG), **kw)
         if result:
             file_path = result[0] if isinstance(result, (list, tuple)) else result
             return {"success": True, "path": file_path}
@@ -3516,8 +3517,8 @@ class ApiBridge:
     def select_folder(self, tool):
         return select_folder(tool)
 
-    def select_file(self, tool):
-        return select_file(tool)
+    def select_file(self, tool, directory=None):
+        return select_file(tool, directory)
 
     def select_image(self, tool):
         return select_image(tool)

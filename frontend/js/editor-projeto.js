@@ -567,6 +567,30 @@ function veTrocarArquivo(m, path, silencioso) {
     return true;
 }
 
+// Replace Footage no clipe da timeline: escolhe o arquivo (abre na pasta do projeto) e troca SÓ este clipe.
+// Mídia usada por outros clipes vira uma cópia nova no Projeto; posição, duração, cortes, keyframes e efeitos ficam.
+function veClipeSubstituirMidia(c) {
+    const m = c && veMediaOf(c), api = window.pywebview && window.pywebview.api;
+    if (!m || !['video', 'audio', 'image'].includes(m.kind) || m.base) { veToast('Este clipe não tem arquivo para substituir'); return; }
+    if (!api || !api.select_file) { veToast('A ponte com o app ainda não está pronta'); return; }
+    const pasta = String(VE.projectPath || '').replace(/[\/][^\/]*$/, '') || null;
+    api.select_file('video-cutter', pasta).then(r => {
+        if (!r || !r.success || !r.path) return;
+        if (!veArquivoServe(m, r.path)) { veTrocarArquivo(m, r.path); return; }
+        vePushHistory();
+        const outros = VE.clips.some(o => o && o !== c && (o.m || 0) === (c.m || 0));
+        let alvo = m;
+        if (outros || m.id === 0) {
+            alvo = Object.assign({}, m, { id: VE.media.length });
+            ['img', 'info', 'url', 'thumbs', 'peaks', 'quadros', 'rvDe', 'stDe', 'rmxDe', 'nome'].forEach(k => delete alvo[k]);
+            VE.media.push(alvo);
+            c.m = alvo.id;
+        }
+        veTrocarArquivo(alvo, r.path, true);
+        veToast(veT('Mídia do clipe substituída'));
+    });
+}
+
 function veRelinkDone(m, preparando) {
     if (!VE.dirty) { VE.dirty = true; veUpdateTitle(); }
     vePjRender();

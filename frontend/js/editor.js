@@ -3580,6 +3580,7 @@ function veClipMenu(i, x, y, doc) {
         <button class="ve-ctx-item" data-ctx="pp">Propriedades${veIsImage(c) ? '' : ' (velocidade, volume)'}</button>
         <button class="ve-ctx-item" data-ctx="fx">Controles de efeito</button>
         <button class="ve-ctx-item" data-ctx="pj">Mostrar no projeto</button>
+        ${['video', 'audio', 'image'].includes((veMediaOf(c) || {}).kind) && !(veMediaOf(c) || {}).base ? '<button class="ve-ctx-item" data-ctx="rf" title="Troca o arquivo só deste clipe; posição, duração, cortes e efeitos continuam">Substituir mídia...</button>' : ''}
         ${typeof veEhComp === 'function' && veEhComp(veMediaOf(c)) ? '<button class="ve-ctx-item" data-ctx="abrircomp">Abrir Comp<kbd>duplo clique</kbd></button><button class="ve-ctx-item" data-ctx="descomp">Descompactar Comp</button>' : ''}
         <button class="ve-ctx-item" data-ctx="comp">Criar Comp…<kbd>Ctrl+Shift+C</kbd></button>
         <button class="ve-ctx-item" data-ctx="mogrt" title="Gera um .mogrt (Premiere / After Effects) com os campos do Gráficos essenciais">Criar MOGRT…</button>
@@ -3631,6 +3632,7 @@ function veClipMenu(i, x, y, doc) {
             else if (it.dataset.ctx === 'inv') veInverterClipes();
             else if (it.dataset.ctx === 'off') veAlternarAtivo();
             else if (it.dataset.ctx === 'pj') veMostrarNoProjeto(VE.clips[i]);
+            else if (it.dataset.ctx === 'rf') veClipeSubstituirMidia(VE.clips[i]);
             else if (it.dataset.ctx === 'ma') vePjMelhorarAudio([VE.clips[i].m || 0]);
             else if (it.dataset.ctx === 'mel') veMelAlternar(veMediaOf(VE.clips[i]));
             else if (it.dataset.ctx === 'mastop') veMaParar([VE.clips[i].m || 0]);
