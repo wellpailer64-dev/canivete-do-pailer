@@ -99,6 +99,7 @@ function veRtBarra() {
                 <option value="0">${veT('Posição')}</option><option value="1">${veT('Posição e giro')}</option><option value="2">${veT('Posição, giro e escala')}</option><option value="3">${veT('Planar (4 cantos)')}</option>
             </select>
             <span class="ve-rt-sep"></span>
+            <label data-rt-so="planar" title="${veT('Tela com vídeo ou reflexo: segue só a moldura e os dedos em volta, ignorando o miolo')}"><input type="checkbox" data-rt="reflexo"> ${veT('Tela com reflexo')}</label>
             <select data-rt="alvo" title="${veT('Quem vai seguir o ponto')}"></select>
             <button data-rt="aplicar" class="ve-rt-forte">${veT('Aplicar')}</button>
             <button data-rt="limpar" title="${veT('Apagar o caminho rastreado')}">${veT('Limpar')}</button>
@@ -164,6 +165,7 @@ function veRtQAgora(rt, t) {
 function veRtInfo(txt) {
     const el = VERT.bar && VERT.bar.querySelector('.ve-rt-info');
     if (!el) return;
+    VERT.bar.querySelectorAll('[data-rt-so="planar"]').forEach(x => { x.hidden = !veRtPlanar(); });
     const rt = veRtDados();
     el.textContent = txt || (rt && rt.pts.length ? `${rt.pts.length} ${veT('quadros')}` : veRtPlanar() ? veT('arraste os 4 cantos até a superfície (tela, placa, quadro)') : veT('arraste a caixa até o ponto'));
 }
@@ -189,7 +191,7 @@ function veRtRastrear(dir, um) {
     VERT.job = { id: job, s0, a0, dir, n: 0 };
     VERT.bar.querySelector('[data-rt="parar"]').hidden = false;
     veRtInfo(veT('rastreando…'));
-    window.pywebview.api.ve_rastrear(path, t0, t1, caixa, veRtModo(), VE.fps || 30, job);
+    window.pywebview.api.ve_rastrear(path, t0, t1, caixa, planar && VERT.bar.querySelector('[data-rt="reflexo"]').checked ? 'planar:reflexo' : veRtModo(), VE.fps || 30, job);
 }
 
 function veRtParar() {

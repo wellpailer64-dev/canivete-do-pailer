@@ -424,8 +424,8 @@ def ve_rastrear(path, t0, t1, caixa, modo, taxa, job):
 
     def run():
         try:
-            if modo == "planar":   # caixa = 4 cantos [[x, y] ×4]; itens [t, x1, y1, ..., x4, y4, conf]
-                rastrear_planar(path, float(t0), float(t1), caixa, taxa, q, stop)
+            if str(modo).startswith("planar"):   # caixa = 4 cantos [[x, y] ×4]; itens [t, x1, ..., y4, conf]; "planar:reflexo"
+                rastrear_planar(path, float(t0), float(t1), caixa, taxa, q, stop, reflexo=str(modo).endswith("reflexo"))
             else:
                 rastrear(path, float(t0), float(t1), caixa, modo, taxa, q, stop)
             if lote:

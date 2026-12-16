@@ -12,6 +12,7 @@ largura, sem IA.
 """
 import math
 
+import os
 import numpy as np
 import cv2
 
@@ -234,10 +235,22 @@ def rastrear(path, t0, t1, caixa, modo="pos", taxa=None, on_quadro=None, stop=No
 
 
 # ─────────────────────────── planar (4 cantos, o "Planar Tracker" / Mocha) ───────────────────────────
-def _pts_quad(img, quad, n=500):
-    """Cantos bons (Shi-Tomasi) dentro do quadrilátero (ordem 1,2,4,3 na volta), ou None."""
+PLANAR_FOLGA = 0.25   # a área rastreada passa um pouco da superfície (moldura do aparelho, borda da placa): tela com
+                      # vídeo/reflexo muda de cara, a moldura não
+PLANAR_MIN = 0.22     # fração mínima de pontos que casam para o quadro contar como ancorado
+PLANAR_ANEL_MIOLO = 0.9   # "tela com reflexo": ignora o miolo (90% da superfície) e segue só moldura/dedos
+
+
+def _pts_quad(img, quad, n=500, folga=None, anel=0):
+    """Cantos bons (Shi-Tomasi) dentro do quadrilátero (ordem 1,2,4,3 na volta) alargado pela folga, ou None."""
+    folga = PLANAR_FOLGA if folga is None else folga
+    c = quad.mean(axis=0)
+    quad = c + (quad - c) * (1 + folga)
     m = np.zeros(img.shape, np.uint8)
     cv2.fillConvexPoly(m, np.round(quad[[0, 1, 3, 2]]).astype(np.int32), 255)
+    if anel:
+        dentro = c + (quad - c) * (anel / (1 + folga))
+        cv2.fillConvexPoly(m, np.round(dentro[[0, 1, 3, 2]]).astype(np.int32), 0)
     p = cv2.goodFeaturesToTrack(img, n, 0.004, 4, mask=m, blockSize=5)
     return None if p is None or len(p) < 12 else p.reshape(-1, 2).astype(np.float32)
 
@@ -276,12 +289,12 @@ def _convexo(k):
     return all(x > 1 for x in s) or all(x < -1 for x in s)
 
 
-def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None):
+def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None, reflexo=False):
     """Segue uma superfície plana (tela, placa, quadro, parede) pelos 4 cantos [[x, y] sup. esq., sup. dir., inf. esq.,
     inf. dir.] em px da mídia no instante t0. A cada quadro: LK quadro a quadro dá a estimativa; os pontos do quadro de
     REFERÊNCIA casados direto no atual (homografia RANSAC + mínimos quadrados) dão a posição sem deriva; quando a
     superfície muda muito de cara (poucos pontos casam), o quadro atual vira a referência nova. Os cantos podem sair
-    da imagem (a homografia continua valendo). Item por quadro: [t, x1, y1, x2, y2, x3, y3, x4, y4, conf]."""
+    da imagem (a homografia continua valendo). reflexo=True: segue só a moldura em volta (tela com vídeo/reflexo). Item por quadro: [t, x1, y1, x2, y2, x3, y3, x4, y4, conf]."""
     from Functions.video_cutter import probe
     info = probe(path)
     W, H = max(2, info["width"] or 1920), max(2, info["height"] or 1080)
@@ -292,6 +305,7 @@ def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None):
     Q0 = np.float32(cantos).reshape(4, 2) * k
     if not _convexo(Q0):
         raise ValueError("Os 4 cantos precisam formar um quadrilátero (sem cruzar).")
+    an = PLANAR_ANEL_MIOLO if reflexo else 0
     Hc = np.eye(3)          # início → agora
     Hinc = np.eye(3)        # último passo (para prever quando perde)
     ref = rp = None
@@ -304,7 +318,7 @@ def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None):
             raise InterruptedError("Cancelado.")
         conf = 1.0
         if ref is None:
-            ref, rp, Href = g.copy(), _pts_quad(g, Q0), np.eye(3)
+            ref, rp, Href = g.copy(), _pts_quad(g, Q0, anel=an), np.eye(3)
             if rp is None:
                 raise ValueError("Pouco detalhe dentro dos 4 cantos para rastrear (aumente a área ou escolha outro quadro).")
             pa = rp.copy()
@@ -326,19 +340,23 @@ def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None):
                 # só a região da superfície (+ folga), em coordenadas do recorte
                 x0, y0 = int(max(0, Qe[:, 0].min() - 24)), int(max(0, Qe[:, 1].min() - 24))
                 x1, y1 = int(min(larg, Qe[:, 0].max() + 24)), int(min(alt, Qe[:, 1].max() + 24))
+                fx = (Qe[:, 0].max() - Qe[:, 0].min()) * PLANAR_FOLGA / 2 + 4
+                fy = (Qe[:, 1].max() - Qe[:, 1].min()) * PLANAR_FOLGA / 2 + 4
+                x0, y0 = int(max(0, x0 - fx)), int(max(0, y0 - fy))
+                x1, y1 = int(min(larg, x1 + fx)), int(min(alt, y1 + fy))
                 if x1 - x0 < 24 or y1 - y0 < 24:
                     break
                 T = np.array([[1, 0, -x0], [0, 1, -y0], [0, 0, 1]], float)
                 wr = cv2.warpPerspective(ref, T @ Hrc, (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
                 gr = np.ascontiguousarray(g[y0:y1, x0:x1])
-                pw = _pts_quad(wr, Qe - (x0, y0), 400)
+                pw = _pts_quad(wr, Qe - (x0, y0), 400, anel=an)
                 if pw is None:
                     break
                 pw = pw[(pw[:, 0] > 3) & (pw[:, 1] > 3) & (pw[:, 0] < x1 - x0 - 4) & (pw[:, 1] < y1 - y0 - 4)]
                 q, bom = _lk_ida_volta(wr, gr, pw, None, nivel=2)
                 bom &= np.linalg.norm(q - pw, axis=1) < 8
                 Hr, n = _homog(pw[bom], q[bom], 0.8)
-                if Hr is None or n < max(12, 0.35 * len(pw)):
+                if Hr is None or n < max(12, PLANAR_MIN * len(pw)):
                     ok_ = False
                     break
                 Hr = np.linalg.inv(T) @ Hr @ T
@@ -358,7 +376,7 @@ def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None):
             Hc = novo / novo[2, 2]
             # 3) referência nova: superfície mudou de cara (poucos casam) ou mudou muito de tamanho/forma
             if falhas >= 2 and conf > 0:
-                nr = _pts_quad(g, Qn)
+                nr = _pts_quad(g, Qn, anel=an)
                 if nr is not None:
                     ref, rp, Href, falhas = g.copy(), nr, Hc.copy(), 0
             # pontos para o próximo passo: os da referência levados para agora (bem espalhados)
