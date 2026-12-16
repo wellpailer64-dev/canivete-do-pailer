@@ -145,7 +145,10 @@ function veRotoImg(st, i, soPronta, tipo = 'p') {
         };
         im.src = `${tipo === 'c' ? st.url_c : st.url_p}${tipo}_${String(i).padStart(5, '0')}.png?v=${st.ver[i]}`;
         VERO.img.set(chave, e);
-        if (VERO.img.size > 240) VERO.img.delete(VERO.img.keys().next().value);
+        // limite pela memória: máscara de vídeo 4K (meia resolução = 1080×1920, ~8 MB decodificada) × 240 passava de
+        // 2 GB e o vigia reiniciava o WebView (Carlinhos 16/12/2026, 5,4 GB); grande guarda ~48 (~400 MB)
+        const lim = (st.w || 0) * (st.h || 0) > 1.5e6 ? 48 : 240;
+        while (VERO.img.size > lim) VERO.img.delete(VERO.img.keys().next().value);
     }
     return e.ok ? e.im : null;
 }
