@@ -202,6 +202,11 @@ def no_app(arq, G, porta, abrir):
             dentro = float((m2 & (gt > 0)).sum() / max(1, (gt > 0).sum()))
             dif_fora = float(np.abs(img2.astype(int) - img.astype(int))[gt == 0].mean())
             ok(dentro < 0.02 and dif_fora < 2, "Dedos por cima: cópia só dentro da superfície", f"cor restante {dentro:.3f} · fora mudou {dif_fora:.2f}")
+            # Limite 100: a cópia some inteira e o clipe preso continua visível (o fosco não pode esconder o alvo)
+            pg.evaluate("() => { const c = VE.clips.find(c => c.mt && (c.fx || []).some(f => f.t === 'luma')); c.fx = c.fx.map(f => f.t === 'luma' ? { ...f, v: { ...f.v, lim: 100, suave: 1 } } : f); }")
+            m3 = magenta(png(pg.evaluate(MONITOR, 60 / FPS)))
+            iou3 = float((m3 & (gt > 0)).sum() / max(1, (m3 | (gt > 0)).sum()))
+            ok(iou3 > 0.97, "Dedos por cima: alvo continua visível", f"IoU {iou3:.3f}")
             ok(not errs, "sem erro de JS", "; ".join(errs)[:300])
     finally:
         if app:

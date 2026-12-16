@@ -541,17 +541,30 @@ setInterval(() => { if (VERT.ativo && (!veRtClipe() || !veRtFx(veRtClipe()))) ve
 function veRtDedos(alvo, lim = 30, suave = 12) {
     const c = veRtClipe(), g = alvo === 'nulo' ? null : VE.clips[+alvo];
     if (!c || !g || veIsAudio(g) || veIsAdj(g) || typeof veCpFx !== 'function' || !veCpFx(g)) { veToast(veT('Dedos por cima: aplique o planar a um clipe antes')); return null; }
-    const a = c.st, b = veEnd(c), acima = veTrackIndexes().filter(k => k > g.tr);
-    let tr = acima.find(k => !veTrkLocked(k) && veTrackFree(k, a, b, c));
-    if (tr == null) { tr = Math.max(veTrackCount(), g.tr + 1); veEnsureTrackIndex(tr); }
+    // trilha livre acima de `de` no trecho de `x`
+    const livre = (de, x) => {
+        let t = veTrackIndexes().filter(k => k > de).find(k => !veTrkLocked(k) && veTrackFree(k, x.st, veEnd(x), x));
+        if (t == null) { t = Math.max(veTrackCount(), de + 1); veEnsureTrackIndex(t); }
+        return t;
+    };
     vePushHistory();
     const n = veCopiaClipe(c);
     delete n.uid; delete n.pai;
-    n.tr = tr;
+    n.tr = livre(g.tr, c);
     n.fx = (n.fx || []).filter(f => f.t !== 'rastro');
     n.fx.push({ id: veFxNewId(), t: 'luma', on: true, v: { lim, suave, inv: 0 } });
-    n.mt = { modo: 'alfa', uid: veMoUid(g) };
+    n.nome = veT('Dedos por cima');
     vePlaceClip(n);
+    // o fosco de trilha fica invisível (como no After): usa uma cópia da superfície só como fosco, não o próprio alvo
+    const m = veCopiaClipe(g);
+    delete m.uid;
+    m.tr = livre(n.tr, g);
+    m.nome = veT('Fosco da superfície (dedos)');
+    vePlaceClip(m);
+    const nn = VE.clips.find(x => x.nome === n.nome && x.tr === n.tr && Math.abs(x.st - n.st) < 1e-6) || n;
+    const mm = VE.clips.find(x => x.nome === m.nome && x.tr === m.tr && Math.abs(x.st - m.st) < 1e-6) || m;
+    nn.mt = { modo: 'alfa', uid: veMoUid(mm) };
+    const tr = nn.tr;
     if (typeof veCacheInvalidate === 'function') veCacheInvalidate();
     veRefresh();
     veToast(`${veT('Dedos por cima em')} V${tr + 1} (${veT('ajuste o Limite do Luma Key se sobrar tela ou faltar dedo')})`);
