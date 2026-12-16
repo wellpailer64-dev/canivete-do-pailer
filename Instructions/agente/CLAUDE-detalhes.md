@@ -662,3 +662,8 @@ Repouso em `f.v.pins`, posição em params ocultos `p<N>x/y` (até 12) → `c.k[
 faixa "Pin N" (x+y) via `vePinGrupo` em `veMoGrupo`. Loop (`f.v.loop`, `loopKf`): ciclo se o fim volta ao começo,
 senão vai-e-volta (`vePinLoopT`, chamado em `veFxValues`). Deformação MLS rígido em malha WebGL (`vePinDeformar`).
 API: `VEPIN_API.pino(ref,x,y) / mover(ref,j,x,y) / apagar / loop / lista`.
+
+## Rastreio planar e Fixar cantos (corner pin)
+- Efeito `cpin` (Perspectiva › Fixar cantos, `frontend/js/editor-cpin.js`; exportação `video_cutter._cpin_filtro/_cpin_animado`): 4 cantos em % da mídia, animáveis; "Editar cantos no monitor" = 4 alças. API: `VECP_API.aplicar(i, cantos)`, `.canto`, `.cantos(i)`.
+- Rastreador › modo "Planar (4 cantos)" (`editor-rastro.js` + `Functions/rastreador.rastrear_planar`): referência deformada para a pose estimada + LK do resíduo (sem deriva). Aplicar a um clipe = Fixar cantos com quadros-chave. API: `VERT_API.abrir(i)`, `.modo('planar')`, `.cantos(q)`, `.rastrear(1)`, `.aplicar(iAlvo)`.
+- Testes: `testes/teste_planar.py [--app]` (gabarito sintético: 0,04 px médio), `testes/teste_cpin.py` (prévia × OpenCV × exportação).

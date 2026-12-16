@@ -411,7 +411,7 @@ _RASTRO_JOBS = {}
 def ve_rastrear(path, t0, t1, caixa, modo, taxa, job):
     """Rastrear movimento (Tracker do After): segue a caixa de t0 até t1 (para trás se t1 < t0) em segundo plano;
     eventos em veOnRastro({job, stage: 'q' (itens [t,x,y,escala,giro,conf] em lotes)|'done'|'error'})."""
-    from Functions.rastreador import rastrear
+    from Functions.rastreador import rastrear, rastrear_planar
     stop = threading.Event()
     _RASTRO_JOBS[job] = stop
     lote = []
@@ -424,7 +424,10 @@ def ve_rastrear(path, t0, t1, caixa, modo, taxa, job):
 
     def run():
         try:
-            rastrear(path, float(t0), float(t1), caixa, modo, taxa, q, stop)
+            if modo == "planar":   # caixa = 4 cantos [[x, y] ×4]; itens [t, x1, y1, ..., x4, y4, conf]
+                rastrear_planar(path, float(t0), float(t1), caixa, taxa, q, stop)
+            else:
+                rastrear(path, float(t0), float(t1), caixa, modo, taxa, q, stop)
             if lote:
                 _ve_emit("veOnRastro", {"job": job, "stage": "q", "itens": lote[:]})
             _ve_emit("veOnRastro", {"job": job, "stage": "done"})

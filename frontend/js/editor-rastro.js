@@ -10,7 +10,10 @@
 // =========================================================
 
 const VERT = { ativo: false, uid: null, fid: null, job: null, drag: null, bar: null, n: 0, seekPend: false };
-const VE_RT_MODOS = ['pos', 'rot', 'esc'];
+const VE_RT_MODOS = ['pos', 'rot', 'esc', 'planar'];
+// Planar: rt.q = 4 cantos de partida [[x, y] sup. esq., sup. dir., inf. esq., inf. dir.] (px da mídia); pts = [[t, x1, y1, …, x4, y4, conf]]
+const veRtPlanar = () => veRtModo() === 'planar';
+const veRtEhQ = p => p && p.length >= 10;
 
 VE_FX.rastro = {
     nome: 'Rastreador de movimento', cat: 'Transformar', tag: 'Track Motion',
@@ -19,7 +22,7 @@ VE_FX.rastro = {
     botao: 'Rastrear no monitor', abrir: c => veRtAbrir(c),
     nota: 'Rastreador',
     notaDe: f => { const n = (f.v && f.v.rt && f.v.rt.pts || []).length; return n ? `${n} ${veT('quadros rastreados')}` : veT('Ainda sem rastro: clique em "Rastrear no monitor"'); },
-    params: [{ k: 'modo', nome: 'Rastrear', tipo: 'lista', opcoes: ['Posição', 'Posição e giro', 'Posição, giro e escala'], def: 0 }],
+    params: [{ k: 'modo', nome: 'Rastrear', tipo: 'lista', opcoes: ['Posição', 'Posição e giro', 'Posição, giro e escala', 'Planar (4 cantos)'], def: 0 }],
     neutro: () => true,   // só guarda o caminho: quem se mexe é o alvo (quadros-chave)
     draw: a => a,
 };
@@ -93,7 +96,7 @@ function veRtBarra() {
             <button data-rt="frente" title="${veT('Rastrear para frente (até o fim do clipe)')}">▶▶</button>
             <button data-rt="parar" title="${veT('Parar (Esc)')}" hidden>■</button>
             <select data-rt="modo" title="${veT('O que seguir')}">
-                <option value="0">${veT('Posição')}</option><option value="1">${veT('Posição e giro')}</option><option value="2">${veT('Posição, giro e escala')}</option>
+                <option value="0">${veT('Posição')}</option><option value="1">${veT('Posição e giro')}</option><option value="2">${veT('Posição, giro e escala')}</option><option value="3">${veT('Planar (4 cantos)')}</option>
             </select>
             <span class="ve-rt-sep"></span>
             <select data-rt="alvo" title="${veT('Quem vai seguir o ponto')}"></select>
@@ -118,6 +121,9 @@ function veRtBarra() {
             if (!f) return;
             vePushHistory();
             c.fx = c.fx.map(x => x.id === f.id ? { ...x, v: { ...x.v, modo: +e.target.value } } : x);
+            const rt = veRtDados();
+            if (rt) veRtGuardar({ ...veRtQPadrao(c, rt), pts: (rt.pts || []).filter(q => veRtEhQ(q) === veRtPlanar()) });
+            veRtInfo();
             veRefresh();
         });
     }
@@ -143,11 +149,23 @@ function veRtAlvos() {
     else if (sel.options.length > 1) sel.value = sel.options[1].value;   // o clipe acima costuma ser o que vai seguir
 }
 
+// cantos de partida do planar: a caixa atual vira quadrilátero (se ainda não houver)
+function veRtQPadrao(c, rt) {
+    if (rt.q) return rt;
+    const sz = veMediaSize(c), hw = Math.max(rt.w, sz.w * 0.15), hh = Math.max(rt.h, sz.h * 0.15);
+    return { ...rt, q: [[rt.cx - hw, rt.cy - hh], [rt.cx + hw, rt.cy - hh], [rt.cx - hw, rt.cy + hh], [rt.cx + hw, rt.cy + hh]] };
+}
+// cantos no instante da fonte t (rastreado ou os de partida)
+function veRtQAgora(rt, t) {
+    const p = veRtPonto(rt, t);
+    return veRtEhQ(p) ? [[p[1], p[2]], [p[3], p[4]], [p[5], p[6]], [p[7], p[8]]] : rt.q;
+}
+
 function veRtInfo(txt) {
     const el = VERT.bar && VERT.bar.querySelector('.ve-rt-info');
     if (!el) return;
     const rt = veRtDados();
-    el.textContent = txt || (rt && rt.pts.length ? `${rt.pts.length} ${veT('quadros')}` : veT('arraste a caixa até o ponto'));
+    el.textContent = txt || (rt && rt.pts.length ? `${rt.pts.length} ${veT('quadros')}` : veRtPlanar() ? veT('arraste os 4 cantos até a superfície (tela, placa, quadro)') : veT('arraste a caixa até o ponto'));
 }
 
 // ── rastrear ──
@@ -161,11 +179,12 @@ function veRtRastrear(dir, um) {
     const t1 = um ? t0 + dir * fr : dir > 0 ? c.e - fr / 2 : c.s;
     if ((dir > 0 && t1 <= t0 + 1e-4) || (dir < 0 && t1 >= t0 - 1e-4)) { veToast(veT('Chegou na ponta do clipe')); return; }
     // partida: o ponto rastreado neste quadro (continua de onde parou) ou a caixa
-    const p = veRtPonto(rt, t0), s0 = p ? p[3] : 1, a0 = p ? p[4] : 0;
-    const caixa = [p ? p[1] : rt.cx, p ? p[2] : rt.cy, rt.w * s0, rt.h * s0];
+    const planar = veRtPlanar();
+    const p = veRtPonto(rt, t0), s0 = p && !planar ? p[3] : 1, a0 = p && !planar ? p[4] : 0;
+    const caixa = planar ? veRtQAgora(veRtQPadrao(c, rt), t0) : [p ? p[1] : rt.cx, p ? p[2] : rt.cy, rt.w * s0, rt.h * s0];
     vePushHistory();
     // o que estava na direção do rastreio é refeito
-    veRtGuardar({ ...rt, pts: rt.pts.filter(q => dir > 0 ? q[0] <= t0 + fr / 2 : q[0] >= t0 - fr / 2) });
+    veRtGuardar({ ...(planar ? veRtQPadrao(c, rt) : rt), pts: rt.pts.filter(q => veRtEhQ(q) === planar && (dir > 0 ? q[0] <= t0 + fr / 2 : q[0] >= t0 - fr / 2)) });
     const job = 'rt' + (++VERT.n);
     VERT.job = { id: job, s0, a0, dir, n: 0 };
     VERT.bar.querySelector('[data-rt="parar"]').hidden = false;
@@ -187,8 +206,9 @@ function veOnRastro(ev) {
         const rt = veRtDados();
         if (!rt) return;
         const pts = rt.pts.slice(), meio = 0.5 / (VE.fps || 30);
-        ev.itens.forEach(([t, x, y, s, a, cf]) => {
-            const q = [t, x, y, +(s * j.s0).toFixed(5), +(a + j.a0).toFixed(4), cf];
+        ev.itens.forEach(it => {
+            const [t, x, y, s, a, cf] = it;
+            const q = veRtEhQ(it) ? it : [t, x, y, +(s * j.s0).toFixed(5), +(a + j.a0).toFixed(4), cf];
             const k = pts.findIndex(o => Math.abs(o[0] - t) < meio);
             if (k >= 0) pts[k] = q; else pts.push(q);
             j.n++;
@@ -207,7 +227,7 @@ function veOnRastro(ev) {
     VERT.job = null;
     if (VERT.bar) VERT.bar.querySelector('[data-rt="parar"]').hidden = true;
     if (ev.stage === 'error') { veToast(`${veT('Não foi possível rastrear')}: ${ev.error}`); veRtInfo(); return; }
-    const rt = veRtDados(), baixa = rt ? rt.pts.filter(q => q[5] < 0.3).length : 0;
+    const rt = veRtDados(), baixa = rt ? rt.pts.filter(q => (veRtEhQ(q) ? q[9] : q[5]) < 0.3).length : 0;
     veRtInfo();
     if (typeof VEFX !== 'undefined') VEFX.key = '';   // nota do efeito com o total novo
     veRefresh();
@@ -238,6 +258,7 @@ function veRtAplicar(alvo) {
     const c = veRtClipe(), rt = veRtDados();
     if (!c || !rt || rt.pts.length < 2) { veToast(veT('Rastreie primeiro (▶▶ ou ◀◀)')); return; }
     const modo = veRtModo(), sz = veMediaSize(c);
+    if (modo === 'planar') return veRtAplicarPlanar(c, rt, alvo);
     // pontos do rastro no quadro da sequência
     const F = rt.pts.map(([t, x, y, s, a]) => {
         const T = veTlAt(c, t), q = veTfPaiQuadro(c, veTfQuadro(c, veProps(c, T), x, y, sz));
@@ -287,6 +308,46 @@ function veRtAplicar(alvo) {
     return VE.clips.indexOf(g);
 }
 
+// Planar: o alvo ganha o efeito Fixar cantos (editor-cpin.js) com os 4 cantos rastreados, convertidos do quadro da
+// mídia rastreada para a mídia do alvo (quadros-chave por quadro, reduzidos onde a reta já reproduz)
+function veRtAplicarPlanar(c, rt, alvo) {
+    const g = alvo === 'nulo' ? null : VE.clips[+alvo];
+    if (!g || veIsAudio(g) || veIsAdj(g)) { veToast(veT('Planar: escolha o clipe que vai ocupar a superfície (Aplicar a: clipe)')); return; }
+    if (typeof veCpGarantir !== 'function') return;
+    const sz = veMediaSize(c), gz = veMediaSize(g), fps = VE.fps || 30;
+    const F = rt.pts.filter(veRtEhQ).map(pt => {
+        const T = veTlAt(c, pt[0]), pc = veProps(c, T);
+        return { T, q: [0, 1, 2, 3].map(j => veTfQuadro(c, pc, pt[1 + 2 * j], pt[2 + 2 * j], sz)) };
+    }).filter(p => p.T >= Math.max(c.st, g.st) - 1e-4 && p.T <= Math.min(veEnd(c), veEnd(g)) + 1e-4);
+    if (F.length < 1) { veToast(veT('O alvo não passa pelo trecho rastreado')); return; }
+    vePushHistory();
+    const f = veCpGarantir(g), ks = {};
+    VE_CP_CHAVES.forEach(k => { ks[k] = []; });
+    F.forEach(({ T, q }) => {
+        const pg = veProps(g, T), t = veSrcAt(g, T);
+        q.forEach((pt, j) => {
+            const l = veTfLocal(g, pg, pt.x, pt.y, gz);
+            ks[`x${j + 1}`].push({ t, v: +(l.x / gz.w * 100).toFixed(4), i: 'lin' });
+            ks[`y${j + 1}`].push({ t, v: +(l.y / gz.h * 100).toFixed(4), i: 'lin' });
+        });
+    });
+    const k2 = { ...(g.k || {}) }, tol = 0.004;   // % da mídia (≈ 0,08 px em 1920)
+    let n = 0;
+    VE_CP_CHAVES.forEach(k => {
+        const r = ks[k].length > 1 ? veRtReduzir(ks[k], tol) : ks[k];
+        k2[`fx.${f.id}.${k}`] = r;
+        n = Math.max(n, r.length);
+    });
+    g.k = k2;
+    // valor fixo = o primeiro (vale fora do trecho com cronômetro desligado)
+    g.fx = g.fx.map(z => z.id === f.id ? { ...z, on: true, v: { ...z.v, ...Object.fromEntries(VE_CP_CHAVES.map(k => [k, ks[k][0].v])) } } : z);
+    if (typeof veCacheInvalidate === 'function') veCacheInvalidate();
+    veRefresh();
+    veRtAlvos();
+    veToast(`${veNomeClipe(g)} ${veT('preso na superfície rastreada')} (${F.length} ${veT('quadros')}, ${n} ${veT('quadros-chave')})`);
+    return VE.clips.indexOf(g);
+}
+
 // ── desenho no monitor (chamado por veTfDesenhar) ──
 function veRtOverlay(ctx, pv) {
     if (!VERT.ativo) return false;
@@ -295,6 +356,7 @@ function veRtOverlay(ctx, pv) {
     const p = veProps(c), sz = veMediaSize(c), q = veTxQuadroTela(), tela = pv / q.s;
     const M = (x, y) => { const a = veTfPaiQuadro(c, veTfQuadro(c, p, x, y, sz)); return [a.x * pv, a.y * pv]; };
     const tl = veRtTl(c), cur = veRtPonto(rt, tl);
+    if (veRtPlanar()) return veRtOverlayPlanar(ctx, c, rt, tl, cur, M, tela);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // caminho (2 s para cada lado da agulha)
@@ -333,6 +395,45 @@ function veRtOverlay(ctx, pv) {
     return true;
 }
 
+function veRtOverlayPlanar(ctx, c, rt, tl, cur, M, tela) {
+    const Q = veRtQAgora(veRtQPadrao(c, rt), tl);
+    if (!Q) return false;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // caminho do centro (2 s para cada lado)
+    const perto = rt.pts.filter(o => veRtEhQ(o) && Math.abs(o[0] - tl) < 2);
+    perto.forEach(o => {
+        const [x, y] = M((o[1] + o[3] + o[5] + o[7]) / 4, (o[2] + o[4] + o[6] + o[8]) / 4);
+        ctx.fillStyle = o[9] < 0.3 ? '#ff4d4d' : veAcc(0.9);
+        ctx.fillRect(x - 1.5 * tela, y - 1.5 * tela, 3 * tela, 3 * tela);
+    });
+    const P = Q.map(([x, y]) => M(x, y)), volta = [P[0], P[1], P[3], P[2]];
+    const linha = () => { ctx.beginPath(); volta.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); };
+    ctx.fillStyle = 'rgba(80,200,255,0.10)'; linha(); ctx.fill();
+    ctx.lineWidth = 3 * tela; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; linha(); ctx.stroke();
+    ctx.lineWidth = 1.5 * tela; ctx.strokeStyle = veRtEhQ(cur) && cur[9] < 0.3 ? '#ff4d4d' : veAcc(1); linha(); ctx.stroke();
+    // diagonais finas: mostram a perspectiva
+    ctx.lineWidth = 1 * tela; ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath(); ctx.moveTo(...P[0]); ctx.lineTo(...P[3]); ctx.moveTo(...P[1]); ctx.lineTo(...P[2]); ctx.stroke();
+    P.forEach(([x, y], j) => {
+        const h = 5 * tela;
+        ctx.fillStyle = VERT.drag && VERT.drag.canto === j ? veAcc(1) : '#fff';
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 1 * tela;
+        ctx.fillRect(x - h, y - h, 2 * h, 2 * h); ctx.strokeRect(x - h, y - h, 2 * h, 2 * h);
+    });
+    ctx.restore();
+    return true;
+}
+function veRtDentroQ(Q, x, y) {
+    const v = [Q[0], Q[1], Q[3], Q[2]];
+    let dentro = false;
+    for (let i = 0, j = 3; i < 4; j = i++) {
+        const [xi, yi] = v[i], [xj, yj] = v[j];
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi) dentro = !dentro;
+    }
+    return dentro;
+}
+
 // ── arrastar a caixa no monitor ──
 function veRtPontoMidia(e) {
     const c = veRtClipe(), pt = veTxPontoQuadro(e), q = veTfPaiPt(c, pt);
@@ -347,6 +448,19 @@ window.addEventListener('pointerdown', e => {
     if (!c || !rt || !veTfVisivel(c)) return;
     e.stopImmediatePropagation();
     e.preventDefault();
+    if (veRtPlanar()) {
+        const m = veRtPontoMidia(e), tl = veRtTl(c), Q = veRtQAgora(veRtQPadrao(c, rt), tl);
+        const q = veTxQuadroTela(), escTela = q.s * (veProps(c).sc / 100), perto = 12 / Math.max(1e-6, escTela);
+        let j = -1, dm = perto;
+        Q.forEach(([x, y], i) => { const d = Math.hypot(x - m.x, y - m.y); if (d < dm) { dm = d; j = i; } });
+        if (j < 0 && !veRtDentroQ(Q, m.x, m.y)) return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        vePushHistory();
+        VERT.drag = { planar: true, canto: j, m0: m, Q0: Q.map(p => p.slice()), tl };
+        veDrawMonitorSoon();
+        return;
+    }
     const m = veRtPontoMidia(e), tl = veRtTl(c), cur = veRtPonto(rt, tl);
     const cx = cur ? cur[1] : rt.cx, cy = cur ? cur[2] : rt.cy, s = cur ? cur[3] : 1;
     const q = veTxQuadroTela(), escTela = q.s * (veProps(c).sc / 100);   // px de tela por px da mídia (aprox.)
@@ -369,6 +483,14 @@ window.addEventListener('pointermove', e => {
     e.stopImmediatePropagation();
     const m = veRtPontoMidia(e), rt = veRtDados();
     if (!rt) return;
+    if (d.planar) {
+        // mexer nos cantos num quadro = recomeçar dali (o ponto deste quadro deixa de valer); Shift: 1/5 (precisão)
+        const fino = e.shiftKey ? 0.2 : 1, dx = (m.x - d.m0.x) * fino, dy = (m.y - d.m0.y) * fino, meio = 0.5 / (VE.fps || 30);
+        const q = d.Q0.map(([x, y], i) => (d.canto < 0 || d.canto === i) ? [+(x + dx).toFixed(3), +(y + dy).toFixed(3)] : [x, y]);
+        veRtGuardar({ ...rt, q, tb: d.tl, pts: rt.pts.filter(o => Math.abs(o[0] - d.tl) >= meio) });
+        veDrawMonitorSoon();
+        return;
+    }
     if (d.tipo === 'mover') {
         // mover a caixa num quadro = recomeçar dali (o ponto deste quadro deixa de valer)
         const meio = 0.5 / (VE.fps || 30);
@@ -411,6 +533,8 @@ setInterval(() => { if (VERT.ativo && (!veRtClipe() || !veRtFx(veRtClipe()))) ve
 
 window.VERT_API = {
     abrir: i => veRtAbrir(VE.clips[i]),
+    cantos: q => { const rt = veRtDados(); vePushHistory(); veRtGuardar({ ...rt, q, tb: veRtTl(veRtClipe()) }); veDrawMonitorSoon(); },
+    modo: m => { const c = veRtClipe(), f = veRtFx(c); const i = VE_RT_MODOS.indexOf(m); if (!f || i < 0) return false; c.fx = c.fx.map(x => x.id === f.id ? { ...x, v: { ...x.v, modo: i } } : x); const rt = veRtDados(); if (rt) veRtGuardar({ ...veRtQPadrao(c, rt), pts: (rt.pts || []).filter(q => veRtEhQ(q) === (m === 'planar')) }); veRtBarra(); return true; },
     caixa: (cx, cy, w, h) => { const rt = veRtDados(); vePushHistory(); veRtGuardar({ ...rt, cx, cy, w: w || rt.w, h: h || rt.h, tb: veRtTl(veRtClipe()) }); veDrawMonitorSoon(); },
     rastrear: (dir = 1, um = false) => veRtRastrear(dir, um),
     rodando: () => !!VERT.job,

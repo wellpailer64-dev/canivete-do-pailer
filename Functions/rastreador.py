@@ -231,3 +231,144 @@ def rastrear(path, t0, t1, caixa, modo="pos", taxa=None, on_quadro=None, stop=No
             on_quadro(item)
         ant = g
     return out
+
+
+# ─────────────────────────── planar (4 cantos, o "Planar Tracker" / Mocha) ───────────────────────────
+def _pts_quad(img, quad, n=500):
+    """Cantos bons (Shi-Tomasi) dentro do quadrilátero (ordem 1,2,4,3 na volta), ou None."""
+    m = np.zeros(img.shape, np.uint8)
+    cv2.fillConvexPoly(m, np.round(quad[[0, 1, 3, 2]]).astype(np.int32), 255)
+    p = cv2.goodFeaturesToTrack(img, n, 0.004, 4, mask=m, blockSize=5)
+    return None if p is None or len(p) < 12 else p.reshape(-1, 2).astype(np.float32)
+
+
+def _lk_ida_volta(a, b, p, guess=None, nivel=3):
+    """LK de a para b com volta (b→a): devolve (p em b, máscara dos que voltaram ao lugar)."""
+    kw = dict(winSize=(21, 21), maxLevel=nivel, criteria=LK["criteria"])
+    if guess is not None:
+        q, st, _ = cv2.calcOpticalFlowPyrLK(a, b, p.reshape(-1, 1, 2), guess.reshape(-1, 1, 2).astype(np.float32),
+                                            flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **kw)
+    else:
+        q, st, _ = cv2.calcOpticalFlowPyrLK(a, b, p.reshape(-1, 1, 2), None, **kw)
+    v, st2, _ = cv2.calcOpticalFlowPyrLK(b, a, q, None, **kw)
+    q = q.reshape(-1, 2)
+    bom = (st.ravel() == 1) & (st2.ravel() == 1) & (np.linalg.norm(v.reshape(-1, 2) - p, axis=1) < 0.4)
+    return q, bom
+
+
+def _homog(A, B, lim):
+    if len(A) < 8:
+        return None, 0
+    H, inl = cv2.findHomography(A, B, cv2.RANSAC, lim, maxIters=4000, confidence=0.999)
+    if H is None:
+        return None, 0
+    inl = inl.ravel().astype(bool)
+    if inl.sum() >= 8:   # refina só com os bons (mínimos quadrados)
+        H2, _ = cv2.findHomography(A[inl], B[inl], 0)
+        if H2 is not None:
+            H = H2
+    return H, int(inl.sum())
+
+
+def _convexo(k):
+    p = [k[0], k[1], k[3], k[2]]
+    s = [np.cross(p[(i + 1) % 4] - p[i], p[(i + 2) % 4] - p[(i + 1) % 4]) for i in range(4)]
+    return all(x > 1 for x in s) or all(x < -1 for x in s)
+
+
+def rastrear_planar(path, t0, t1, cantos, taxa=None, on_quadro=None, stop=None):
+    """Segue uma superfície plana (tela, placa, quadro, parede) pelos 4 cantos [[x, y] sup. esq., sup. dir., inf. esq.,
+    inf. dir.] em px da mídia no instante t0. A cada quadro: LK quadro a quadro dá a estimativa; os pontos do quadro de
+    REFERÊNCIA casados direto no atual (homografia RANSAC + mínimos quadrados) dão a posição sem deriva; quando a
+    superfície muda muito de cara (poucos pontos casam), o quadro atual vira a referência nova. Os cantos podem sair
+    da imagem (a homografia continua valendo). Item por quadro: [t, x1, y1, x2, y2, x3, y3, x4, y4, conf]."""
+    from Functions.video_cutter import probe
+    info = probe(path)
+    W, H = max(2, info["width"] or 1920), max(2, info["height"] or 1080)
+    taxa = float(taxa or info.get("fps_timeline") or 30.0)
+    larg = min(LARG_MAX, W)
+    alt = int(round(H * larg / W / 2)) * 2
+    k = larg / W
+    Q0 = np.float32(cantos).reshape(4, 2) * k
+    if not _convexo(Q0):
+        raise ValueError("Os 4 cantos precisam formar um quadrilátero (sem cruzar).")
+    Hc = np.eye(3)          # início → agora
+    Hinc = np.eye(3)        # último passo (para prever quando perde)
+    ref = rp = None
+    Href = np.eye(3)        # início → referência
+    ant = pa = None
+    falhas = 0
+    out = []
+    for t, g in _quadros(path, t0, t1, taxa, larg, alt):
+        if stop is not None and stop.is_set():
+            raise InterruptedError("Cancelado.")
+        conf = 1.0
+        if ref is None:
+            ref, rp, Href = g.copy(), _pts_quad(g, Q0), np.eye(3)
+            if rp is None:
+                raise ValueError("Pouco detalhe dentro dos 4 cantos para rastrear (aumente a área ou escolha outro quadro).")
+            pa = rp.copy()
+        else:
+            # 1) estimativa: quadro anterior → atual
+            est = Hinc @ Hc
+            if pa is not None and len(pa) >= 8:
+                q, bom = _lk_ida_volta(ant, g, pa, cv2.perspectiveTransform(pa.reshape(-1, 1, 2), Hinc).reshape(-1, 2))
+                Hp, n = _homog(pa[bom], q[bom], 1.5)
+                if Hp is not None and n >= 8:
+                    est = Hp @ Hc
+            # 2) ancorado na referência: o quadro de referência deformado para a pose estimada fica quase igual ao atual;
+            # LK só acerta o resíduo (pequeno) → homografia do resíduo. Sem somar erro quadro a quadro e aguenta giro,
+            # aproximação e perspectiva grandes. Duas voltas para o subpixel.
+            novo, n, ok_ = est, 0, False
+            for _ in range(2):
+                Hrc = novo @ np.linalg.inv(Href)   # referência → agora
+                Qe = cv2.perspectiveTransform(Q0.reshape(-1, 1, 2), novo).reshape(4, 2)
+                # só a região da superfície (+ folga), em coordenadas do recorte
+                x0, y0 = int(max(0, Qe[:, 0].min() - 24)), int(max(0, Qe[:, 1].min() - 24))
+                x1, y1 = int(min(larg, Qe[:, 0].max() + 24)), int(min(alt, Qe[:, 1].max() + 24))
+                if x1 - x0 < 24 or y1 - y0 < 24:
+                    break
+                T = np.array([[1, 0, -x0], [0, 1, -y0], [0, 0, 1]], float)
+                wr = cv2.warpPerspective(ref, T @ Hrc, (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+                gr = np.ascontiguousarray(g[y0:y1, x0:x1])
+                pw = _pts_quad(wr, Qe - (x0, y0), 400)
+                if pw is None:
+                    break
+                pw = pw[(pw[:, 0] > 3) & (pw[:, 1] > 3) & (pw[:, 0] < x1 - x0 - 4) & (pw[:, 1] < y1 - y0 - 4)]
+                q, bom = _lk_ida_volta(wr, gr, pw, None, nivel=2)
+                bom &= np.linalg.norm(q - pw, axis=1) < 8
+                Hr, n = _homog(pw[bom], q[bom], 0.8)
+                if Hr is None or n < max(12, 0.35 * len(pw)):
+                    ok_ = False
+                    break
+                Hr = np.linalg.inv(T) @ Hr @ T
+                novo, ok_ = Hr @ novo, True
+                conf = min(1.0, n / max(1, 0.7 * len(pw)))
+            if ok_:
+                falhas = 0
+            else:
+                novo = est
+                falhas += 1
+                conf = 0.25 if not np.allclose(est, Hinc @ Hc) else 0.0
+            Qn = cv2.perspectiveTransform(Q0.reshape(-1, 1, 2), novo).reshape(4, 2)
+            if not _convexo(Qn):   # estimativa absurda: segue o passo anterior
+                novo, conf = Hinc @ Hc, 0.0
+                Qn = cv2.perspectiveTransform(Q0.reshape(-1, 1, 2), novo).reshape(4, 2)
+            Hinc = novo @ np.linalg.inv(Hc)
+            Hc = novo / novo[2, 2]
+            # 3) referência nova: superfície mudou de cara (poucos casam) ou mudou muito de tamanho/forma
+            if falhas >= 2 and conf > 0:
+                nr = _pts_quad(g, Qn)
+                if nr is not None:
+                    ref, rp, Href, falhas = g.copy(), nr, Hc.copy(), 0
+            # pontos para o próximo passo: os da referência levados para agora (bem espalhados)
+            pa = cv2.perspectiveTransform(rp.reshape(-1, 1, 2), Hc @ np.linalg.inv(Href)).reshape(-1, 2).astype(np.float32)
+            dentro = (pa[:, 0] > 2) & (pa[:, 1] > 2) & (pa[:, 0] < larg - 3) & (pa[:, 1] < alt - 3)
+            pa = pa[dentro]
+        Q = cv2.perspectiveTransform(Q0.reshape(-1, 1, 2), Hc).reshape(4, 2) / k
+        item = [round(t, 6)] + [round(float(v), 3) for v in Q.ravel()] + [round(conf, 3)]
+        out.append(item)
+        if on_quadro:
+            on_quadro(item)
+        ant = g
+    return out
