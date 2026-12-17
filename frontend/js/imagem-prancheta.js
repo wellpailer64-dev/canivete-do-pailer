@@ -260,6 +260,26 @@ document.addEventListener('pointermove', ev => {
 
 // ─────────────────────────── comandos e menus ───────────────────────────
 // Nova guia, Novo layout de guias, Novas guias da forma, limpar: imagem-guias.js
+// objeto inteligente com filtro (desfoque etc.): refaz os pixels antes de compor. A Confra (17/12) saiu com a
+// logo de fundo nítida no PNG enquanto a tela mostrava desfocada: L.c guardado sem o filtro aplicado
+function ieRefazerFiltrosInt(doc) {
+    if (doc !== IE.doc) return;   // ieIntPlano usa o tamanho do doc ativo
+    iePercorrer(doc.camadas, L => {
+        if (L.tipo !== 'inteligente' || !L.c0 || !(L.filtrosInt || []).some(f => f.on)) return;
+        try { const o = ieIntPlano(L); L.c = o.c; L.x = o.x; L.y = o.y; L.sujoPx = true; ieInvalidar(L); } catch (e) { /* segue com o que tem */ }
+    });
+}
+// uma prancheta em canvas do tamanho dela, como a tela mostra: camadas soltas (fora de prancheta) entram; só as
+// OUTRAS pranchetas ficam de fora. Compor só [L] deixava a logo desfocada da Confra (solta, embaixo) fora do PNG (17/12)
+function ieComporPrancheta(doc, L) {
+    const P = L.prancheta, R = { x: P.x, y: P.y, w: P.w, h: P.h };
+    const c = ieCanvas(P.w, P.h), x = ieCtx(c);
+    x.setTransform(1, 0, 0, 1, -P.x, -P.y);
+    const vis = L.visivel; L.visivel = true;
+    try { ieComporLista(x, doc.camadas.filter(C => C === L || !C.prancheta), R, { x: R.x, y: R.y }, 0); }
+    finally { L.visivel = vis; }
+    return c;
+}
 async function ieExportarPranchetas(doc = IE.doc) {
     const api = ieApi(), lista = iePranchetas(doc);
     if (!api || !doc) return;
@@ -279,15 +299,9 @@ async function ieExportarPranchetas(doc = IE.doc) {
     try {
         const ini = await api.ie_salvar_inicio(null), itens = [];
         const usar = lista.filter(L => !v.vis || L.visivel);
+        ieRefazerFiltrosInt(doc);
         for (const [i, L] of usar.entries()) {
-            // cada prancheta composta sozinha (as outras não entram, mesmo sobrepostas)
-            const P = L.prancheta, R = { x: P.x, y: P.y, w: P.w, h: P.h };
-            let c = ieCanvas(P.w, P.h);
-            const x = ieCtx(c);
-            x.setTransform(1, 0, 0, 1, -P.x, -P.y);
-            const vis = L.visivel; L.visivel = true;
-            ieComporLista(x, [L], R, { x: R.x, y: R.y }, 0);
-            L.visivel = vis;
+            let c = ieComporPrancheta(doc, L);
             if (v.esc && v.esc !== 100) c = ieTransformarPlano({ c, x: 0, y: 0 }, [v.esc / 100, 0, 0, v.esc / 100, 0, 0]).c;
             const k = `prancheta_${i}.png`;
             await ieEnviar(ini.url, k, c);
