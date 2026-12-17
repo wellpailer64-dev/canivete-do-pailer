@@ -902,6 +902,9 @@ def _navegador_toca(path, info):
     return True
 
 
+_FF_SILENCIO_MAX = 120.0
+
+
 def _run_progress(cmd, total, on_pct, stop_event=None, proc_holder=None, baixa=False):
     """Roda ffmpeg com -progress pipe:1 e chama on_pct(0-100). Retorna (rc, stderr_tail).
     baixa = prioridade abaixo do normal (trabalho de fundo, como as prévias: usa a CPU que sobrar sem travar o app)."""
@@ -922,8 +925,26 @@ def _run_progress(cmd, total, on_pct, stop_event=None, proc_holder=None, baixa=F
 
     t = threading.Thread(target=_drain, daemon=True)
     t.start()
+    # vigia: ffmpeg empacado (ex.: Vulkan travado com saída em 0 bytes) não manda progresso e o laço esperava para
+    # sempre, sem nem atender ao cancelar. Sem linha de progresso por _FF_SILENCIO_MAX s (ou cancelado): mata.
+    visto = [time.monotonic()]
+
+    def _vigia():
+        while proc.poll() is None:
+            time.sleep(2)
+            if (stop_event is not None and stop_event.is_set()) or time.monotonic() - visto[0] > _FF_SILENCIO_MAX:
+                if not (stop_event is not None and stop_event.is_set()):
+                    err_tail.append(f"ffmpeg travado: {int(_FF_SILENCIO_MAX)} s sem progresso; encerrado pelo vigia")
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                return
+
+    threading.Thread(target=_vigia, daemon=True).start()
     ultimo = -1
     for ln in proc.stdout:
+        visto[0] = time.monotonic()
         if stop_event is not None and stop_event.is_set():
             proc.kill()
             break
