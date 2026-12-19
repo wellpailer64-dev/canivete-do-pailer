@@ -25,7 +25,7 @@ Em Enquete e Imagem do Dia, cada prancheta traz um monitor: `horizontal` (FEED 1
 ## Enquete do Dia: comando único
 `py -3.13 tools/peca.py enquete --pasta "<card>" --nome "NOME" --exame IMG [--seta X,Y] [--apagar X,Y,W,H] [--refazer]`
 Escolhe o monitor, deixa só o par certo, cria as fatias, salva e devolve prévias em `D:/Kanivete/Testes/pecas`. `--seta` = ponto na imagem original; `--apagar` = região de letra clara a remover.
-Vídeo do cliente: `peca.py instrucao "<video>"` (fala + folha de quadros). Exportar: `peca.py entregar ... --exportar --saida "<card>/04 - RENDERS"`; entregar: `panda.py entregar <id> --pasta "<card>/04 - RENDERS" --sim`.
+Vídeo do cliente: `peca.py instrucao "<video>"` (fala + folha de quadros). Exportar: `peca.py entregar ... --exportar --saida "<card>/04 - RENDERS"`; entregar: `panda.py entregar <id> --pasta "<card>/04 - RENDERS" --legenda-arquivo LEGENDA.txt --sim` (legenda obrigatória).
 
 ## Normal ou Alterado
 Capa à esquerda (animal + "arrasta"), exame à direita (moldura + "RESPONDA NOS COMENTÁRIOS").

@@ -1629,6 +1629,17 @@ function ieInserirAcima(doc, L, ref) {
     doc.selIds = [L.id];
     doc.mascaraAlvo = false;
 }
+// camada desenhada no canvas vai para a prancheta sob o ponto (x, y), mesmo que a camada ativa seja de outra prancheta
+// (Pailer 17/12: retângulo feito no Story 1 caía no Story 6 porque a ativa era de lá). Ref fora dela = topo da prancheta.
+function iePranchetaRef(doc, ref, x, y) {
+    if (!doc || x == null || y == null) return ref;
+    const P = ieTodas(doc).find(L => L.prancheta && L.visivel && x >= L.prancheta.x && y >= L.prancheta.y && x < L.prancheta.x + L.prancheta.w && y < L.prancheta.y + L.prancheta.h);
+    if (!P) return ref;
+    const dentro = (G, id) => (G.filhos || []).some(F => F.id === id || dentro(F, id));
+    if (ref && (ref.id === P.id || dentro(P, ref.id))) return ref;
+    P.aberto = true;
+    return P;
+}
 function ieNomeLivre(doc, base) {
     const nomes = new Set(ieTodas(doc).map(L => L.nome));
     let n = 1;

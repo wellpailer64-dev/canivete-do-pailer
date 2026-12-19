@@ -37,6 +37,7 @@ Detalhes: API e histórico em `guia-edicao.md`; teoria em `tecnicas-de-montagem.
 - [GLOBAL] Peça para outro veículo/página usa a identidade de quem publica.
 - [GLOBAL] Projeto e render aprovado na pasta da peça, V1, V2...
 - [GLOBAL] Manter os ajustes do Pailer: só ajuste pontual, aplicado no app aberto.
+- [Teaser curto] Versão curta (30–40 s) de teaser: tomadas de ~2 a 2,5 s, mais imagens; nada de segurar 4 s+ numa só (2026-12-11, Nautic Bay).
 
 ## Gatilho de aprendizado (permanente)
 Toda correção, ajuste ou aprovação do Pailer numa edição = lição. No mesmo turno:

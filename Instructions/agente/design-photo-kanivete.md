@@ -245,3 +245,18 @@ das referências (dourado, brilho, fonte) sem as relações (hierarquia, propor�
 5. `KNV.revisarGabarito()` (também no `revisarPeca`/`tools/revisor.py`) antes de mostrar; a Kani só confere coisas
    objetivas, nunca nota de gosto (VLMs não avaliam estética: AesEval-Bench, ICLR 2026).
 6. Ficha em `D:/Kanivete/Biblioteca/tecnicas` só com status aprovado pelo usuário.
+
+## Pessoa na arte: recorte + fundo limpo (regra fixa, aprovada pelo Pailer 2026-12-17)
+Nunca colocar a foto da pessoa como bloco retangular encolhido e nunca deixar texto sobre o rosto.
+1. Foto da pessoa (real ou gerada) → recorte: `Functions/recorte_pro.recortar(rgb)` devolve (rgb, alfa); juntar em PNG RGBA
+   (`np.dstack`). Exemplo pronto: `D:\Kanivete\Testes\scripts\recorte_ale.py`.
+2. Fundo SEM a pessoa: Codex CLI (`codex exec --approve-for-me --image FOTO -- - < prompt.txt`, prompt pede o mesmo
+   ambiente, vazio, vertical, desfocado, terço de cima calmo e escuro para texto).
+3. Compor no Photo: fundo em tela cheia → degradês de leitura (topo/lado do texto) → pessoa recortada GRANDE, saindo pela
+   borda de baixo → degradê na base → texto/painéis. Mover a pessoa livremente para abrir área de texto.
+4. Checagem antes de mostrar: rosto livre de texto (margem ≥40 px), nada da pessoa cortado por borda reta no meio da arte,
+   objeto-chave (ex.: tela do notebook) legível, painel do CTA não cobre rosto nem o objeto-chave.
+Referência: Ultracar notebook (OP, dez/2026), `ultracar_v4_recorte.html`.
+
+## Fundo de prancheta = camada Solid Color
+Cor de fundo vai em camada de preenchimento (tipo preenchimento, pre {tipo:cor}) na base de cada prancheta, com fundo da prancheta transparente; nunca cor direta na prancheta. Cor sempre da paleta do cliente no painel Amostras. Pelo JS: criar com ieNovaCamada + iePreRender (sem iePreRender sai vazia).

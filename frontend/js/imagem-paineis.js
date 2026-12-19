@@ -318,10 +318,17 @@ function ieCamadaAbrirPais(doc, id) {
     busca(doc.camadas, []);
 }
 
-function ieCamadaRolarAte(lista, id) {
+function ieCamadaRolarAte(lista, id, todas = null) {
     if (!lista || id == null) return;
     requestAnimationFrame(() => {
-        lista.querySelector(`.ie-cam[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const el = id2 => lista.querySelector(`.ie-cam[data-id="${id2}"]`);
+        const els = (todas && todas.length > 1 ? todas : [id]).map(el).filter(Boolean);
+        if (!els.length) return;
+        const cr = lista.getBoundingClientRect();
+        const topo = Math.min(...els.map(e => e.getBoundingClientRect().top)), base = Math.max(...els.map(e => e.getBoundingClientRect().bottom));
+        if (topo >= cr.top && base <= cr.bottom) return;   // já está tudo à vista
+        if (base - topo <= cr.height) lista.scrollTop += (topo - cr.top) - (cr.height - (base - topo)) / 2;   // centraliza o conjunto
+        else lista.scrollTop += topo - cr.top;   // não cabe: começa pela primeira
     });
 }
 
@@ -329,8 +336,13 @@ function ieUiCamadas() {
     const doc = IE.doc, lista = ieEl('ie-cam-lista'), topo = ieEl('ie-cam-topo'), rod = ieEl('ie-cam-rodape');
     if (!lista) return;
     if (!doc) { lista.innerHTML = ''; topo.innerHTML = ''; rod.innerHTML = ''; ieUiProps(); return; }
-    const revelar = doc._revelarCamada;
-    if (revelar != null) ieCamadaAbrirPais(doc, revelar);
+    let revelar = doc._revelarCamada;
+    // seleção mudou (por arrasto no canvas, atalho etc.): abre os grupos de TODAS as selecionadas e leva o painel até elas
+    const sig = (doc.selIds || []).join(',');
+    const selMudou = sig !== doc._selSig;
+    doc._selSig = sig;
+    if (selMudou && (doc.selIds || []).length) { doc.selIds.forEach(i => ieCamadaAbrirPais(doc, i)); if (revelar == null) revelar = doc.selIds[0]; }
+    else if (revelar != null) ieCamadaAbrirPais(doc, revelar);
     const L = ieAtiva(doc);
     // topo: mesclagem, opacidade, travas, preenchimento
     const bm = L ? L.bm : 'NORMAL';
@@ -407,7 +419,7 @@ function ieUiCamadas() {
     if (fn) { fn.addEventListener('input', () => { F.nome = fn.value; clearTimeout(IE._fnT); IE._fnT = setTimeout(() => { ieUiCamadas(); const n = ieEl('ie-cam-topo').querySelector('[data-fnome]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); }); fn.addEventListener('keydown', e => e.stopPropagation()); }
     if (filtra && !linhas.length) lista.innerHTML = `<div class="ie-vazio">${ieT('Nenhuma camada passa no filtro')}</div>`;
     if (revelar != null) {
-        ieCamadaRolarAte(lista, revelar);
+        ieCamadaRolarAte(lista, revelar, selMudou ? doc.selIds : null);
         doc._revelarCamada = null;
     }
     ieMiniaturas(true);
@@ -1681,7 +1693,7 @@ function ieCmdPode(c) {
     if (c === 'refazer') return doc.hist.i < doc.hist.itens.length - 1;
     if (['colar', 'colarLugar'].includes(c)) return true;
     if (['recortar', 'copiar', 'limpar'].includes(c)) return !!L;
-    if (c === 'mesclarBaixo') { const a = L && ieAchar(doc, L.id); return !!(a && a.i > 0); }
+    if (c === 'mesclarBaixo') { if (ieSelecionadas(doc).length > 1) return true; const a = L && ieAchar(doc, L.id); return !!(a && a.i > 0); }
     if (c.startsWith('mascara') && c !== 'mascara' && c !== 'mascaraOcultar' && !c.startsWith('mascaraSel')) return !!(L && L.m);
     if (c === 'verAchatado') return !!doc.achatado;
     if (c === 'exportarFatias' || c === 'fatiasExcluir') return !!(doc.fatias && doc.fatias.length);

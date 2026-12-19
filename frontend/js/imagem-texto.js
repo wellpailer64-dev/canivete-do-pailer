@@ -802,7 +802,7 @@ const IE_TEXTO = {
         await ieGarantirFonte(t);
         if (a.r && a.r.w > 8 && a.r.h > 8) { t.caixa = [0, 0, a.r.w, a.r.h]; t.m = [1, 0, 0, 1, a.r.x, a.r.y]; }
         const L = ieNovaCamada(doc, { tipo: 'texto', nome: ieT('Texto'), txt: t, sujoPx: true, _nomeAuto: true });
-        ieInserirAcima(doc, L, ieAtiva(doc));
+        ieInserirAcima(doc, L, iePranchetaRef(doc, ieAtiva(doc), a.p0.x, a.p0.y));
         ieUiCamadas?.();
         ieTextoEditar(L, true);
     },

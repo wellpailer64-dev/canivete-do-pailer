@@ -29,6 +29,7 @@ Comece em `Instructions/agente/fluxo-peca-cliente.md`; fichas em `Instructions/a
 - Vetor: `VKN.curto = true`, `VKN.revisar()` antes de abrir imagem; imagem só no fim, em folha reduzida. Cliente: `tools/briefing.py "<pasta>"`, `tools/imgprep.py`.
 
 ## Testar
+- UM app só: antes de abrir o KANIVETE confira processos (`tasklist`, `kanivete_vaga.py listar`); `estado` "fechado" NÃO prova isso (o app do Runapp não tem porta). Já aberto = trabalhar nele (`knv.py --usuario`), nunca abrir outro. Duplicou? avisar o Pailer.
 - Modo agente: `py -3.13 main.py --agente` (CDP na porta identificada por `tools/porta_agente.py`). Quando o Pailer pedir trabalho no app aberto, prefira API, CLI e atalhos; preserve o projeto e o trabalho em andamento. Fechar o app dele exige o ok dele; testes usam o app de teste.
 - App de teste, sempre no disco D: `APPDATA=D:\Kanivete\Testes\appdata TEMP=D:\Kanivete\Testes\tmp TMP=D:\Kanivete\Testes\tmp LOCALAPPDATA=D:\Kanivete\Testes\localappdata python main.py --agente=9333`; testes `testes/*.py` com o mesmo ambiente. Scripts avulsos em `D:\Kanivete\Testes\scripts`.
 - Vários agentes ao mesmo tempo: ANTES de abrir, pegue vaga (MCP `kanivete_vaga` pegar com dono = sua aba, ou `py -3.13 D:\Kanivete\Plugins\kanicode\kanivete_vaga.py pegar --dono X`): devolve porta 9333-9340, pastas e comando. Use só a sua porta; nunca feche app de vaga alheia; ao terminar feche e `liberar`.

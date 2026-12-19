@@ -474,12 +474,14 @@ function ieLenteDados(img, v, ox, oy, W, H) {
 // camada de ajuste (botão ◐ do painel Camadas): afeta tudo o que está embaixo, ao vivo, com opacidade, modo e máscara
 IE_AJ_CAMADAS.correcaoLente = {
     nome: 'Correção de lente', kind: 'lenscorrection',
-    campos: [['dist', 'Remover distorção', -100, 100, 0], ['ca', 'Corrigir franja ciano/vermelho', -100, 100, 0],
-        ['pv', 'Perspectiva vertical', -100, 100, 0], ['ph', 'Perspectiva horizontal', -100, 100, 0],
-        ['vin', 'Vinheta: quantidade', -100, 100, 0], ['meio', 'Vinheta: ponto médio', 0, 100, 50]],
+    campos: [['dist', 'Remover distorção', -100, 100, 0], ['ca', 'Corrigir franja vermelho/ciano', -100, 100, 0],
+        ['vin', 'Quantidade', -100, 100, 0], ['meio', 'Ponto médio', 0, 100, 50],
+        ['pv', 'Perspectiva vertical', -100, 100, 0], ['ph', 'Perspectiva horizontal', -100, 100, 0]],
+    // como no Photoshop (Filtro > Correção de lente > Personalizado): blocos com título
+    secoes: [['Distorção geométrica', ['dist']], ['Aberração cromática', ['ca']], ['Vinheta', ['vin', 'meio']], ['Transformar', ['pv', 'ph']]],
     aj: v => ({ t: 'lente', v: { dist: v.dist, ca: v.ca, pv: v.pv, ph: v.ph, vin: v.vin, meio: v.meio } }),
 };
-if (typeof IE_NOME_AJ === 'object') IE_NOME_AJ.correcaoLente = 'Correção de lente';
+if (typeof IE_NOME_AJ === 'object') { IE_NOME_AJ.correcaoLente = 'Correção de lente'; IE_NOME_AJ.lenscorrection = 'Correção de lente'; }
 function ieLenteAjusteImg(img, L, o) { ieLenteDados(img, L.ajuste.v, o.x, o.y, IE.doc.w, IE.doc.h); }
 // quanto a composição por regiões precisa olhar em volta, somando todas as camadas de ajuste que olham os vizinhos
 function ieMargemAjustes(doc) {

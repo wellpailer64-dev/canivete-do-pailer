@@ -34,7 +34,7 @@ Falha de origem: entregas da Magnet Us de nov/2026 soltas em `D:/Kanivete/Testes
 5. **Montar**: trocar só o que é variável, nas camadas indicadas na ficha. Manter molduras, títulos e cores. Conferir cada troca com `KNV.png(0.5)`; prévias ficam fora da pasta do card.
 6. **Dúvida que muda o conteúdo** (ponto de exame, texto médico, imagem trocada): montar o resto e perguntar uma vez, objetivo. Não chutar.
 7. **Entregar para aprovação**: `py -3.13 tools/peca.py entregar --pasta "<pasta do card>" --nome "NOME"`. Só dizer "pronto" se `falhas` vier vazio. A resposta traz o caminho, o que foi feito e o que falta.
-8. **Depois do ok**: `peca.py entregar ... --exportar` gera um PNG por fatia; em seguida `panda.py entregar <id> --sim`.
+8. **Depois do ok**: `peca.py entregar ... --exportar` gera um PNG por fatia; em seguida `panda.py entregar <id> --legenda-arquivo LEGENDA.txt --sim` (LEGENDA OBRIGATÓRIA em toda entrega: o comando recusa sem ela; escreva antes, estruturada, com gancho, benefício, lista, cupom/CTA e hashtags).
 
 ## Alteração (coluna Alteração do Pandalab = status `adjustment`)
 "Alterações do Pandalab" = cards "Alteração: <título da entrega>", criados quando a Nanda/cliente pede ajuste numa entrega já feita.

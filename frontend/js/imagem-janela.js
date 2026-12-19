@@ -975,14 +975,23 @@ ieJanRegistrar('ajustes', 'Ajustes', ['doc'], () => {
         if (def.propsUi) return def.propsUi(L, box, doc);   // painel próprio (Camera Raw)
         const div = document.createElement('div');
         div.className = 'ie-pn-ajprops';
-        div.innerHTML = def.campos.map(([k, r, a, b, c, passo]) => {
+        const campoHtml = ([k, r, a, b, c, passo]) => {
             const v = L.ajVals[k];
             if (a === 'check') return `<label class="ie-ls-chk"><input type="checkbox" data-av="${k}" ${v ? 'checked' : ''}> ${ieJanH(r)}</label>`;
             if (a === 'cor') return `<label class="ie-ls-lin"><span>${ieJanH(r)}</span><button class="ie-cor ie-ls-cor" data-ac="${k}" style="background:${v}"></button></label>`;
             if (a === 'curva') return `<canvas data-acurva="${k}" width="256" height="256" style="width:220px;height:220px"></canvas>`;
             return `<label class="ie-ls-faixa ie-pn-f"><span>${ieJanH(r)}</span><input type="range" data-av="${k}" min="${a}" max="${b}" step="${passo || 1}" value="${v}"><input type="number" data-avn="${k}" min="${a}" max="${b}" step="${passo || 1}" value="${v}"><em></em></label>`;
-        }).join('') || `<div class="ie-prop-nota">${ieJanH('Sem opções')}</div>`;
+        };
+        const porId = Object.fromEntries(def.campos.map(c => [c[0], c]));
+        div.innerHTML = (def.secoes
+            ? def.secoes.map(([t, ids]) => `<div class="ie-aj-secao">${ieJanH(t)}</div>` + ids.map(k => campoHtml(porId[k])).join('')).join('')
+            : def.campos.map(campoHtml).join('')) || `<div class="ie-prop-nota">${ieJanH('Sem opções')}</div>`;
+        if (def.campos.some(c => typeof c[4] === 'number')) div.insertAdjacentHTML('beforeend', `<div class="ie-prop-acoes"><button class="ie-btn ie-btn-mini" data-ajzerar>${ieJanH('Redefinir')}</button></div>`);
         box.appendChild(div);
+        div.querySelector('[data-ajzerar]')?.addEventListener('click', () => {
+            for (const [k, , a, , c] of def.campos) if (typeof c === 'number' && a !== 'check' && a !== 'cor' && a !== 'curva') L.ajVals[k] = c;
+            L.ajuste = def.aj(L.ajVals); ieInvalidar(L); ieAgendar(null, doc); ieHist(ieT(def.nome)); ieUiProps();
+        });
         const aplicar = () => { L.ajuste = def.aj(L.ajVals); ieInvalidar(L); ieAgendar(null, doc); clearTimeout(L._ajT); L._ajT = setTimeout(() => ieHist(ieT(def.nome)), 500); };
         div.querySelectorAll('input[data-av]').forEach(el => el.addEventListener('input', () => {
             L.ajVals[el.dataset.av] = el.type === 'checkbox' ? el.checked : +el.value;

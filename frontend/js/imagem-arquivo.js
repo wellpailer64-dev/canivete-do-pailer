@@ -675,11 +675,28 @@ async function ieExportarDialogo() {
 }
 
 // ─────────────────────────── recentes ───────────────────────────
-function ieRecentes() { return [...(iePref('recentes', []) || [])]; }
+// Guarda até 100, mas só mostra o que foi aberto/salvo nos últimos 30 dias (data de cada um em 'recentesTs';
+// os antigos, sem data, ganham a de hoje na primeira leitura).
+const IE_RECENTES_DIAS = 30;
+function ieRecentes() {
+    const l = [...(iePref('recentes', []) || [])], ts = { ...(iePref('recentesTs', {}) || {}) }, agora = Date.now(), lim = IE_RECENTES_DIAS * 864e5;
+    let mudou = false;
+    for (const p of l) if (!ts[p]) { ts[p] = agora; mudou = true; }
+    const ok = l.filter(p => agora - ts[p] <= lim);
+    if (mudou || ok.length !== l.length) {
+        const novo = {}; ok.forEach(p => { novo[p] = ts[p]; });
+        iePrefGravar('recentesTs', novo); iePrefGravar('recentes', ok);
+    }
+    return ok;
+}
 function ieRecentesAdd(p) {
     const l = ieRecentes().filter(x => x.toLowerCase() !== p.toLowerCase());
     l.unshift(p);
-    iePrefGravar('recentes', l.slice(0, 12));
+    const ts = { ...(iePref('recentesTs', {}) || {}) }, novo = {};
+    ts[p] = Date.now();
+    l.slice(0, 100).forEach(x => { novo[x] = ts[x] || Date.now(); });
+    iePrefGravar('recentesTs', novo);
+    iePrefGravar('recentes', l.slice(0, 100));
     const doc = IE.docs.find(d => d.path && d.path.toLowerCase() === p.toLowerCase()) || IE.doc;
     if (doc) ieMiniaturaGravar(p, doc);
 }
@@ -702,9 +719,15 @@ function ieMiniaturaGravar(p, doc) {
 function ieRecentesRender() {
     const box = ieEl('ie-recentes');
     if (!box) return;
-    const l = ieRecentes();
-    box.innerHTML = l.length ? `<div class="ie-recentes-tit">${ieT('Recentes')}</div><div class="ie-recentes-grade">` + l.map(p => `<button class="ie-recente" data-p="${ieEsc(p)}" title="${ieEsc(p)}"><span class="ie-recente-mini">${ieIco(/\.ps[db]$/i.test(p) ? 'folder' : 'type')}</span><span class="ie-recente-nome">${ieEsc(ieNomeArq(p))}</span></button>`).join('') + '</div>' : '';
-    if (!box._ok) { box._ok = true; box.addEventListener('click', ev => { const b = ev.target.closest('[data-p]'); if (b) ieAbrirArquivo(b.dataset.p); }); }
+    const tudo = ieRecentes();
+    // só as primeiras aparecem (e só delas se buscam miniaturas); "Mostrar mais" libera o próximo lote
+    const mostrar = Math.min(tudo.length, box._qtd || 15), l = tudo.slice(0, mostrar);
+    box.innerHTML = l.length ? `<div class="ie-recentes-tit">${ieT('Recentes')}</div><div class="ie-recentes-grade">` + l.map(p => `<button class="ie-recente" data-p="${ieEsc(p)}" title="${ieEsc(p)}"><span class="ie-recente-mini">${ieIco(/\.ps[db]$/i.test(p) ? 'folder' : 'type')}</span><span class="ie-recente-nome">${ieEsc(ieNomeArq(p))}</span></button>`).join('') + '</div>'
+        + (tudo.length > mostrar ? `<button class="ie-recente-mais" data-mais="1">${ieT('Mostrar mais')} (${tudo.length - mostrar})</button>` : '') : '';
+    if (!box._ok) { box._ok = true; box.addEventListener('click', ev => {
+        if (ev.target.closest('[data-mais]')) { box._qtd = (box._qtd || 15) + 15; ieRecentesRender(); return; }
+        const b = ev.target.closest('[data-p]'); if (b) ieAbrirArquivo(b.dataset.p);
+    }); }
     if (l.length && ieApi()?.ie_miniaturas) ieApi().ie_miniaturas(l).then(m => {
         box.querySelectorAll('[data-p]').forEach(b => { const u = m && m[b.dataset.p]; if (u) b.querySelector('.ie-recente-mini').innerHTML = `<img src="${u}" alt="">`; });
     }).catch(() => {});
@@ -796,15 +819,30 @@ async function ieCopiarCamadas(doc, recortar) {
     const R = sel.reduce((R, L) => ieRUniao(R, ieRCamada(L)), null) || ieRDoc(doc);
     const c = ieCanvas(Math.max(1, R.w), Math.max(1, R.h)), k = ieCtx(c);
     for (const L of sel) iePercorrer([L], Y => { if (Y.tipo !== 'grupo' && ieVisivelDeFato(doc, Y)) { const r = ieRaster(Y); if (r && r.c) k.drawImage(r.c, r.x - R.x, r.y - R.y); } });
-    IE.area = { c, x: R.x, y: R.y, camadas: sel.map(L => ieDuplicarCamada(doc, L, true)) };
+    const P = ieDonaPrancheta(doc, sel[0]);
+    IE.area = { c, x: R.x, y: R.y, camadas: sel.map(L => ieDuplicarCamada(doc, L, true)),
+        origem: P && !sel.some(L => L.prancheta) ? { id: P.id, x: P.prancheta.x, y: P.prancheta.y } : null };
     try { const b = await ieCanvasBlob(c); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); } catch (e) { /* só a interna */ }
     await ieAreaSeqGuardar();
     ieToast(ieT('Camadas copiadas') + `: ${sel.length}`);
     if (recortar) IE_CMDS.excluirCamada(doc);
 }
 // Ctrl+V das camadas copiadas: entram acima da camada ativa, na mesma ordem e com as mesmas posições entre si
+// prancheta que contém a camada (ela mesma se for prancheta)
+function ieDonaPrancheta(doc, L) {
+    let x = L;
+    while (x) { if (x.prancheta) return x; const a = ieAchar(doc, x.id); x = a && a.pai; }
+    return null;
+}
 function ieColarCamadas(doc, a, dx, dy) {
-    const A = ieAtiva(doc), pos = A && ieAchar(doc, A.id);
+    const A = ieAtiva(doc);
+    let pos = A && ieAchar(doc, A.id);
+    // copiou de uma prancheta e a ativa é outra: entra nela, na mesma posição relativa (Pailer 18/12)
+    const D = A && a.origem && ieDonaPrancheta(doc, A);
+    if (D && D.id !== a.origem.id) {
+        dx = D.prancheta.x - a.origem.x; dy = D.prancheta.y - a.origem.y;
+        if (D === A) { D.aberto = true; D.filhos = D.filhos || []; pos = { lista: D.filhos, i: D.filhos.length - 1 }; }
+    }
     const novas = a.camadas.map(S => ieDuplicarCamada(doc, S, true));
     for (const N of novas) {
         if (dx || dy) iePercorrer([N], Y => ieMoverCamada(Y, dx, dy));
@@ -1227,6 +1265,20 @@ const IE_CMDS = {
     camAbaixo: doc => { const t = ieTodas(doc), i = t.findIndex(L => L.id === doc.ativa); if (i > 0) ieAtivar(t[i - 1].id, doc); },
     rasterizar: doc => { ieSelecionadas(doc).forEach(L => ieRasterizar(L)); ieTudo(doc); ieHist(ieT('Rasterizar camada')); },
     mesclarBaixo: async doc => {
+        const sel = ieSelecionadas(doc);
+        if (sel.length > 1) {   // várias selecionadas: Ctrl+E mescla as selecionadas (como no Photoshop)
+            const a0 = ieAchar(doc, sel[0].id), lista = a0 && a0.lista;
+            if (!lista || sel.some(S => !lista.includes(S))) { ieToast(ieT('Selecione camadas do mesmo nível')); return; }
+            const ord = lista.filter(S => sel.includes(S));
+            const N = ieMesclar(doc, ord, ord[ord.length - 1].nome);
+            if (!N) return;
+            const iTopo = lista.indexOf(ord[ord.length - 1]);
+            lista.splice(iTopo, 1, N);
+            ord.slice(0, -1).forEach(S => lista.splice(lista.indexOf(S), 1));
+            doc.ativa = N.id; doc.selIds = [N.id];
+            ieTudo(doc); ieHist(ieT('Mesclar camadas'));
+            return;
+        }
         const L = ieAtiva(doc);
         const a = L && ieAchar(doc, L.id);
         if (!a || a.i === 0) return;

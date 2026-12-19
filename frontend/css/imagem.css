@@ -157,6 +157,8 @@
 .ie-inicio-box:has(.ie-recentes-grade) { width: min(780px, 100%); }
 .ie-recentes-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
 .ie-recentes-grade .ie-recente { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; min-width: 0; }
+.ie-recente-mais { margin: 10px auto 0; display: block; padding: 6px 16px; border-radius: 6px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: rgba(255,255,255,.04); color: var(--text-2, inherit); cursor: pointer; }
+.ie-recente-mais:hover { background: rgba(255,255,255,.08); }
 .ie-recente-mini { aspect-ratio: 4 / 3; display: grid; place-items: center; border-radius: 4px; background: rgba(255, 255, 255, .04); color: var(--text-3); }
 .ie-recente-mini img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ie-recente-mini .i { width: 26px; height: 26px; }
@@ -558,6 +560,8 @@ body.nav-mini .ie-corpo, .ie-corpo { min-width: 0; }
 .ie-pn-ajustes button { border: 1px solid var(--ie-linha-2); border-radius: 4px; background: var(--ie-painel-2); color: var(--text); cursor: pointer; padding: 6px; font: 11.5px var(--font-ui); text-align: left; }
 .ie-pn-ajustes button:hover { border-color: var(--ie-acento); }
 .ie-pn-ajprops { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+.ie-aj-secao { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+.ie-aj-secao:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
 /* Barra de tarefas contextual */
 .ie-ctb { position: absolute; z-index: 8; display: flex; gap: 2px; padding: 4px; background: var(--ie-painel-2); border: 1px solid var(--ie-linha-2); border-radius: 8px; box-shadow: var(--shadow-pop); }
 .ie-ctb[hidden] { display: none; }

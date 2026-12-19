@@ -20,3 +20,6 @@ Aplicar junto das regras gerais de `Instructions/agente/metodo-edicao-video.md`;
 
 ## Origem
 Nota do Pailer de 12/11/2026 e histórico de 13 e 15/10/2026 no `guia-edicao.md`.
+
+## Fundo (regra do Pailer, 17/12/2026)
+Azul de fundo = Azul da paleta Carlinhos do Photo (#00427d), nunca outro azul. Paleta: branco #ffffff, vermelho #fe2e36, amarelo #feee00, azul #00427d, azul claro #00b1e9.

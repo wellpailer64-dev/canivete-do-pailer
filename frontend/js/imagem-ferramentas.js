@@ -503,8 +503,11 @@ function ieSelecionarPorCaixa(doc, c, somar, alvoClique = null) {
         return;
     }
     const ids = [];
+    const grupoTravado = new Set();   // grupo com "Travar tudo": as filhas também ficam de fora (2026-12-14)
     iePercorrer(doc.camadas, (L, lista, i, pai) => {
+        if (L.tipo === 'grupo' && (ieTravadaTudo(L) || (pai && grupoTravado.has(pai.id)))) grupoTravado.add(L.id);
         if (L.tipo === 'grupo' || L.visivel === false || (pai && pai.visivel === false) || L.tipo === 'ajuste' || L.clip) return;
+        if (ieTravadaTudo(L) || (pai && grupoTravado.has(pai.id))) return;   // camada travada: o arrasto também passa por ela
         if (ieEhFundo(doc, L) || (L.travas & 4)) return;
         const B = ieRCamada(L); if (!B) return;
         if (B.x < R.x + R.w && R.x < B.x + B.w && B.y < R.y + R.h && R.y < B.y + B.h) ids.push(L.id);
@@ -518,7 +521,8 @@ function ieMoverAlvoAuto(doc, L) {
     IE.op.mover.alvo = IE.op.mover.alvo || 'camada';
     if (!L || IE.op.mover.alvo !== 'grupo') return L;
     const a = ieAchar(doc, L.id);
-    return a?.pai || L;
+    // prancheta não conta como grupo: dentro dela, o grupo é o próprio item
+    return a?.pai && !a.pai.prancheta ? a.pai : L;
 }
 
 function ieAlvosMover(doc) {
@@ -1318,7 +1322,7 @@ const IE_FORMA = {
             if (!subs) return;
             const nomeF = { eli: 'Elipse', tri: 'Triângulo', poli: 'Polígono', linha: 'Linha' }[o.tipo] || 'Retângulo';
             const L = ieNovaCamada(doc, { tipo: 'forma', nome: ieNomeLivre(doc, ieT(nomeF)), vet: { subs, cor, bas: o.tipo === 'ret' || o.tipo === 'tri' || o.tipo === 'poli' ? { tipo: o.tipo, raio: o.raio || 0, lados: o.lados } : null }, sujoPx: true });
-            ieInserirAcima(doc, L, doc.selIds.length ? ieAtiva(doc) : null);
+            ieInserirAcima(doc, L, iePranchetaRef(doc, doc.selIds.length ? ieAtiva(doc) : null, a.r.x + a.r.w / 2, a.r.y + a.r.h / 2));
             ieFormaRender(L, doc);
             doc.ativa = L.id; doc.selIds = [L.id];
             ieHist(ieT(nomeF));
