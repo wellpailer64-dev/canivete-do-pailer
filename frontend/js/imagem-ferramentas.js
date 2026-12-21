@@ -1777,6 +1777,58 @@ function ieTriImg(x, img, A, B, C, a, b, c, ox, oy) {
     x.drawImage(img, 0, 0);
     x.restore();
 }
+// Desenha a malha deformada na GPU (WebGL2). mapa(u,v) → [x,y] no quadro de saída. null = sem GPU (cai nos triângulos).
+function ieWarpGL(t, src, W, H, n, mapa) {
+    let G = ieWarpGL._g;
+    try {
+        if (!G) {
+            const c = document.createElement('canvas');
+            const gl = c.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: true, alpha: true });
+            if (!gl) return null;
+            const sh = (tp, s) => { const o = gl.createShader(tp); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+            const pr = gl.createProgram();
+            gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nin vec2 p;in vec2 uv;uniform vec2 tam;out vec2 vv;void main(){vv=uv;gl_Position=vec4(p.x/tam.x*2.0-1.0,1.0-p.y/tam.y*2.0,0.0,1.0);}'));
+            gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;in vec2 vv;uniform sampler2D tx;out vec4 cor;void main(){cor=texture(tx,vv);}'));
+            gl.linkProgram(pr);
+            if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+            G = ieWarpGL._g = { c, gl, pr, bp: gl.createBuffer(), bu: gl.createBuffer(), tex: gl.createTexture(), src: null, t: null,
+                lp: gl.getAttribLocation(pr, 'p'), lu: gl.getAttribLocation(pr, 'uv'), lt: gl.getUniformLocation(pr, 'tam'), max: gl.getParameter(gl.MAX_TEXTURE_SIZE) };
+        }
+        const gl = G.gl;
+        if (gl.isContextLost()) { ieWarpGL._g = null; return null; }
+        if (src.width > G.max || src.height > G.max || W > G.max || H > G.max || W < 1 || H < 1) return null;
+        G.c.width = W; G.c.height = H;
+        gl.viewport(0, 0, W, H);
+        gl.useProgram(G.pr);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, G.tex);
+        if (G.src !== src || G.t !== t) {   // sobe a textura só uma vez por sessão de Warp
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            G.src = src; G.t = t;
+        }
+        const P = new Float32Array((n + 1) * (n + 1) * 2);
+        for (let j = 0, k = 0; j <= n; j++) for (let i = 0; i <= n; i++, k += 2) { const m = mapa(i / n, j / n); P[k] = m[0]; P[k + 1] = m[1]; }
+        const pos = new Float32Array(n * n * 12), uv = new Float32Array(n * n * 12);
+        let k = 0;
+        const put = (i, j) => { const a = (j * (n + 1) + i) * 2; pos[k] = P[a]; pos[k + 1] = P[a + 1]; uv[k] = i / n; uv[k + 1] = j / n; k += 2; };
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { put(i, j); put(i + 1, j); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i, j + 1); }
+        gl.bindBuffer(gl.ARRAY_BUFFER, G.bp); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(G.lp); gl.vertexAttribPointer(G.lp, 2, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, G.bu); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(G.lu); gl.vertexAttribPointer(G.lu, 2, gl.FLOAT, false, 0, 0);
+        gl.uniform2f(G.lt, W, H);
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);   // dobras da malha somam como no Photoshop
+        gl.drawArrays(gl.TRIANGLES, 0, n * n * 6);
+        return G.c;
+    } catch (e) { console.warn('Warp GPU indisponível, usando o caminho por triângulos', e); ieWarpGL._g = null; return null; }
+}
 function ieTransformarPlanoQuad(o, t, fundo = 0) {
     if (!o || !o.c || !t || !t.quad) return null;
     const w = o.c.width, h = o.c.height, R = t.R0, q = t.quad;
@@ -1792,6 +1844,11 @@ function ieTransformarPlanoQuad(o, t, fundo = 0) {
     if (fundo) { x.fillStyle = '#fff'; x.globalAlpha = fundo / 255; x.fillRect(0, 0, out.width, out.height); x.globalAlpha = 1; }
     x.imageSmoothingEnabled = true;
     x.imageSmoothingQuality = 'high';
+    if (q.w) {   // Warp pela GPU: malha densa numa chamada só, amostragem com mipmap (sem costuras, sem moiré, sem atraso)
+        const nm = ieClamp(Math.ceil(Math.max(w, h) / 10), 32, 160);
+        const g = ieWarpGL(t, o.c, out.width, out.height, nm, (u, v) => { const p = ieQuadMap(R, q, o.x + u * w, o.y + v * h); return [p.x - x1, p.y - y1]; });
+        if (g) { x.drawImage(g, 0, 0); return { c: out, x: x1, y: y1 }; }
+    }
     const n = ieClamp(Math.ceil(Math.max(w, h) / (q.w ? 40 : 90)), q.w ? 16 : 4, q.w ? 64 : 48);
     for (let iy = 0; iy < n; iy++) for (let ix = 0; ix < n; ix++) {
         const sx0 = ix / n * w, sy0 = iy / n * h, sx1 = (ix + 1) / n * w, sy1 = (iy + 1) / n * h;
