@@ -345,7 +345,16 @@ function ieMenuContextoItens(ev, itens) {
     const pop = ieEl('ie-pop'), rb = ieEl('ie').getBoundingClientRect();
     pop.innerHTML = ieMenuHtml(itens);
     pop.hidden = false;
-    pop.style.left = ev.clientX - rb.left + 'px'; pop.style.top = ev.clientY - rb.top + 'px';
+    // nunca vaza da janela: abre para cima/esquerda quando falta espaço; alto demais ganha rolagem
+    const vw = window.innerWidth, vh = window.innerHeight, m = 6;
+    pop.style.maxHeight = (vh - 2 * m) + 'px'; pop.style.overflowY = 'auto';
+    pop.style.left = '0px'; pop.style.top = '0px';
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let cx = ev.clientX, cy = ev.clientY;
+    if (cx + pw > vw - m) cx = Math.max(m, cx - pw);
+    if (cy + ph > vh - m) cy = Math.max(m, cy - ph);
+    if (cy + ph > vh - m) cy = Math.max(m, vh - m - ph);
+    pop.style.left = cx - rb.left + 'px'; pop.style.top = cy - rb.top + 'px';
     const fechar = e => { if (e && pop.contains(e.target) && !e.target.closest('[data-cmd]')) return; pop.hidden = true; document.removeEventListener('pointerdown', fora, true); };
     const fora = e => { if (!pop.contains(e.target)) fechar(); };
     // o clique também chega ao ouvinte geral do #ie-pop (imagem-paineis.js): quem vier primeiro executa, o outro só fecha
