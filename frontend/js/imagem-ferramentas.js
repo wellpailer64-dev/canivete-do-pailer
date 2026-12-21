@@ -1749,6 +1749,7 @@ function ieTransformarPlano(o, M, fundo = 0) {
 
 function ieQuadMap(R, q, x, y) {
     const u = R.w ? (x - R.x) / R.w : 0, v = R.h ? (y - R.y) / R.h : 0;
+    if (q.w) return ieWarpPt(q.w, u, v);   // Deformação (Warp): malha de Bézier
     const a = (1 - u) * (1 - v), b = u * (1 - v), c = u * v, d = (1 - u) * v;
     return { x: q.tl.x * a + q.tr.x * b + q.br.x * c + q.bl.x * d, y: q.tl.y * a + q.tr.y * b + q.br.y * c + q.bl.y * d };
 }
@@ -1780,6 +1781,10 @@ function ieTransformarPlanoQuad(o, t, fundo = 0) {
     if (!o || !o.c || !t || !t.quad) return null;
     const w = o.c.width, h = o.c.height, R = t.R0, q = t.quad;
     const pts = [ieQuadMap(R, q, o.x, o.y), ieQuadMap(R, q, o.x + w, o.y), ieQuadMap(R, q, o.x + w, o.y + h), ieQuadMap(R, q, o.x, o.y + h)];
+    if (q.w) for (let n = 1; n < 24; n++) {   // a malha curva passa dos cantos: mede a borda inteira
+        const f = n / 24;
+        pts.push(ieQuadMap(R, q, o.x + w * f, o.y), ieQuadMap(R, q, o.x + w * f, o.y + h), ieQuadMap(R, q, o.x, o.y + h * f), ieQuadMap(R, q, o.x + w, o.y + h * f));
+    }
     const x1 = Math.floor(Math.min(...pts.map(p => p.x))), y1 = Math.floor(Math.min(...pts.map(p => p.y)));
     const x2 = Math.ceil(Math.max(...pts.map(p => p.x))), y2 = Math.ceil(Math.max(...pts.map(p => p.y)));
     if (x2 - x1 > 30000 || y2 - y1 > 30000) return null;
@@ -1787,7 +1792,7 @@ function ieTransformarPlanoQuad(o, t, fundo = 0) {
     if (fundo) { x.fillStyle = '#fff'; x.globalAlpha = fundo / 255; x.fillRect(0, 0, out.width, out.height); x.globalAlpha = 1; }
     x.imageSmoothingEnabled = true;
     x.imageSmoothingQuality = 'high';
-    const n = ieClamp(Math.ceil(Math.max(w, h) / 90), 4, 48);
+    const n = ieClamp(Math.ceil(Math.max(w, h) / (q.w ? 40 : 90)), q.w ? 16 : 4, q.w ? 64 : 48);
     for (let iy = 0; iy < n; iy++) for (let ix = 0; ix < n; ix++) {
         const sx0 = ix / n * w, sy0 = iy / n * h, sx1 = (ix + 1) / n * w, sy1 = (iy + 1) / n * h;
         const d00 = ieQuadMap(R, q, o.x + sx0, o.y + sy0), d10 = ieQuadMap(R, q, o.x + sx1, o.y + sy0);
@@ -1799,7 +1804,7 @@ function ieTransformarPlanoQuad(o, t, fundo = 0) {
     return { c: out, x: x1, y: y1 };
 }
 function ieQuadAfim(t, eps = 1) {
-    if (!t || !t.quad || !t.R0 || !t.R0.w || !t.R0.h) return null;
+    if (!t || !t.quad || t.quad.w || !t.R0 || !t.R0.w || !t.R0.h) return null;
     const r = t.R0, q = t.quad;
     const a = (q.tr.x - q.tl.x) / r.w, b = (q.tr.y - q.tl.y) / r.w;
     const c = (q.bl.x - q.tl.x) / r.h, d = (q.bl.y - q.tl.y) / r.h;
@@ -2048,6 +2053,7 @@ function ieTransfQuadArrastar(t, a, p) {
 function ieTransfSobre(ctx, doc) {
     const t = IE.transf;
     if (!t) return;
+    if (t.quad?.w) { ieWarpSobre(ctx, doc, t); return; }
     const k = ieTransfCantos(t);
     const s = q => ieDocTela(q.x, q.y, doc);
     ctx.save();
@@ -2062,6 +2068,7 @@ function ieTransfSobre(ctx, doc) {
     ctx.restore();
 }
 function ieTransfAlca(t, p, doc) {
+    if (t.quad?.w) return ieWarpAlca(t, p, doc);
     const k = ieTransfCantos(t), tol = 8 / doc.zoom;
     for (const n of ['tl', 'tr', 'br', 'bl', 't', 'r', 'b', 'l']) if (Math.hypot(k[n].x - p.x, k[n].y - p.y) <= tol) return n;
     if (t.quad) {
@@ -2086,7 +2093,8 @@ function ieTransfAlca(t, p, doc) {
 const IE_TRANSF = {
     down(p, ev, doc) {
         const t = IE.transf;
-        const h = IE.ferr === 'girar' || t.modo === 'girar' ? 'girar' : ieTransfAlca(t, p, doc);   // ferramenta Girar: arrastar em qualquer lugar gira
+        const h = !t.quad?.w && (IE.ferr === 'girar' || t.modo === 'girar') ? 'girar' : ieTransfAlca(t, p, doc);   // ferramenta Girar: arrastar em qualquer lugar gira
+        if (h === 'nada') return;   // Deformação: clique fora da malha não faz nada (Photoshop)
         if (h === 'fora') {   // aplica e o clique segue para o Mover (seleciona o objeto clicado ou começa a seleção por arrasto)
             ieTransfAplicar();
             const m = IE_FERR.mover;
@@ -2100,6 +2108,7 @@ const IE_TRANSF = {
         const t = IE.transf, a = t && t.arr;
         if (!a) return;
         const s = a.s;
+        if (t.quad?.w && /^w/.test(a.h)) { ieWarpArrastar(t, a, p, ev); ieTransfAgendar(); return; }
         if (a.h === 'dentro') {
             let dx = p.x - a.p0.x, dy = p.y - a.p0.y;
             if (ev.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }   // Shift: só na horizontal ou na vertical
@@ -2178,6 +2187,7 @@ const IE_TRANSF = {
         const t = IE.transf, doc = IE.doc;
         if (!t || !IE.mouse) return 'default';
         const h = t.arr ? t.arr.h : ieTransfAlca(t, IE.mouse, doc);
+        if (t.quad?.w) return h === 'nada' ? 'default' : h === 'wd' ? 'move' : 'crosshair';
         if (IE.ferr === 'girar') return IE_CURSOR_GIRAR;
         if (h === 'dentro') return 'move';
         if (h === 'girar') return IE_CURSOR_GIRAR;
@@ -2191,7 +2201,9 @@ function ieTransfModo(modo) {
     if (!IE.transf) ieTransfIniciar();
     const t = IE.transf;
     if (!t) return;
+    if (t.quad?.w && modo !== 'warp') { ieToast(ieT('Aplique a deformação (Enter) antes de trocar o modo')); return; }
     t.modo = modo || 'livre';
+    if (t.modo === 'warp') ieWarpIniciar(t);
     if (['distorcer', 'perspectiva', 'inclinar'].includes(t.modo)) ieTransfAtivarQuad(t, t.modo);
     ieOpcoesRender?.(true);
     ieDesenharSobre();
@@ -2205,6 +2217,7 @@ function ieTransfMenuContexto(ev) {
         ['Inclinar', 'tf:inclinar', '', IE.transf?.modo === 'inclinar'],
         ['Distorcer', 'tf:distorcer', 'Ctrl + alça', IE.transf?.modo === 'distorcer'],
         ['Perspectiva', 'tf:perspectiva', '', IE.transf?.modo === 'perspectiva'],
+        ['Deformação', 'tf:warp', '', IE.transf?.modo === 'warp'],
         '-',
         ['Girar 180°', 'g180'], ['Girar 90° horário', 'g90h'], ['Girar 90° anti-horário', 'g90a'],
         '-',
@@ -2217,7 +2230,7 @@ function ieGirarAngulo(graus) {
     if (!graus || !IE.doc) return;
     if (!IE.transf) ieTransfIniciar();
     const t = IE.transf;
-    if (!t) return;
+    if (!t || t.quad?.w) return;
     if (t.quad) ieQuadRot(t.quad, t.cx, t.cy, graus * Math.PI / 180);
     else t.rot += graus * Math.PI / 180;
     ieTransfPrevia(); ieOpcoesRender?.(true); ieDesenharSobre();
@@ -2234,4 +2247,170 @@ function ieTransfRapida(tipo) {
     const em = m => ieMatMul([1, 0, 0, 1, cx, cy], ieMatMul(m, [1, 0, 0, 1, -cx, -cy]));
     const M = { g180: em([-1, 0, 0, -1, 0, 0]), g90h: em([0, 1, -1, 0, 0, 0]), g90a: em([0, -1, 1, 0, 0, 0]), fh: em([-1, 0, 0, 1, 0, 0]), fv: em([1, 0, 0, -1, 0, 0]) }[tipo];
     ieTransfIniciar(M);
+}
+
+// ─────────────────────────── Deformação (Warp, como no Photoshop) ───────────────────────────
+// malha de Bézier bicúbica 4×4 (t.quad.w, índice j*4+i, linha j): cantos 0/3/12/15, alças nas bordas, 4 pontos internos.
+// Arrastar dentro da malha puxa a superfície naquele ponto (como no Photoshop); modelos prontos na barra de opções.
+const IE_WARP_ESTILOS = [['personalizado', 'Personalizado'], ['arco', 'Arco'], ['arcoInf', 'Arco inferior'], ['arcoSup', 'Arco superior'],
+    ['bojo', 'Bojo'], ['concha', 'Concha'], ['bandeira', 'Bandeira'], ['onda', 'Onda'], ['inflar', 'Inflar'], ['apertar', 'Apertar'], ['subida', 'Subida'], ['torcer', 'Torcer']];
+function ieWarpB(u) { const m = 1 - u; return [m * m * m, 3 * u * m * m, 3 * u * u * m, u * u * u]; }
+function ieWarpPt(w, u, v) {
+    const bu = ieWarpB(u), bv = ieWarpB(v);
+    let x = 0, y = 0;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const k = bu[i] * bv[j], P = w[j * 4 + i]; x += P.x * k; y += P.y * k; }
+    return { x, y };
+}
+function ieWarpCopia(w) { return w.map(p => ({ x: p.x, y: p.y })); }
+function ieWarpSincCantos(q) {
+    const w = q.w;
+    q.tl = { ...w[0] }; q.tr = { ...w[3] }; q.br = { ...w[15] }; q.bl = { ...w[12] };
+}
+function ieWarpDaBase(base, f) {   // f(u, v) → {u, v} normalizado; mapeia pela caixa/quad de partida (bilinear, aceita fora de 0..1)
+    const w = [];
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+        const n = f(i / 3, j / 3, i, j), u = n.u, v = n.v;
+        const a = (1 - u) * (1 - v), b = u * (1 - v), c = u * v, d = (1 - u) * v;
+        w.push({ x: base.tl.x * a + base.tr.x * b + base.br.x * c + base.bl.x * d, y: base.tl.y * a + base.tr.y * b + base.br.y * c + base.bl.y * d });
+    }
+    return w;
+}
+function ieWarpIniciar(t) {
+    ieTransfAtivarQuad(t, 'warp');
+    if (!t.quad.w) {
+        t.warpBase = { tl: { ...t.quad.tl }, tr: { ...t.quad.tr }, br: { ...t.quad.br }, bl: { ...t.quad.bl } };
+        t.quad.w = ieWarpDaBase(t.warpBase, (u, v) => ({ u, v }));
+        t.warp = t.warp || { estilo: 'personalizado', curvar: 50, h: 0, v: 0, vertical: false };
+    }
+}
+// modelos prontos (curvar −100..100, distorção H/V −100..100), no espaço normalizado da caixa de partida
+function ieWarpEstilo(t) {
+    const W = t.warp, b = (W.curvar || 0) / 100, dh = (W.h || 0) / 100, dvv = (W.v || 0) / 100, K = 4 / 3;
+    const ofs = (nome, i, j) => {   // deslocamento [du, dv] do ponto (i, j) para curvar = 1, na horizontal
+        const meio = i === 1 || i === 2, meioJ = j === 1 || j === 2, sx = i < 1.5 ? -1 : 1, sy = j < 1.5 ? -1 : 1;
+        switch (nome) {
+            case 'arco': return [0, meio ? -0.5 * K : 0];
+            case 'arcoInf': return [0, meio ? 0.5 * K * (j / 3) : 0];
+            case 'arcoSup': return [0, meio ? -0.5 * K * (1 - j / 3) : 0];
+            case 'bojo': return [0, meio ? 0.5 * K * (j / 3 - 0.5) * 2 * 0.5 : 0];
+            case 'concha': return [0, meio ? -0.5 * K * (j / 3 - 0.5) * 2 * 0.5 : 0];
+            case 'bandeira': return [0, i === 1 ? -0.45 : i === 2 ? 0.45 : 0];
+            case 'onda': return [0, (i === 1 ? -0.45 : i === 2 ? 0.45 : 0) * (j < 1.5 ? 1 : -1)];
+            case 'inflar': return [meioJ ? sx * 0.25 * K : 0, meio ? sy * 0.25 * K : 0];
+            case 'apertar': return [meioJ ? -sx * 0.25 * K : 0, meio ? sy * 0.25 * K : 0];
+            case 'subida': return [0, i < 1.5 ? 0.35 : -0.35];
+            case 'torcer': return [(j / 3 - 0.5) * (i / 3 - 0.5) * -1.2, (i / 3 - 0.5) * (j / 3 - 0.5) * 1.2 + (meio ? -0.25 : 0) * (j < 1.5 ? 1 : -1)];
+        }
+        return [0, 0];
+    };
+    t.quad.w = ieWarpDaBase(t.warpBase, (u, v, i, j) => {
+        let du, dv;
+        if (W.vertical) { const [a, c] = ofs(W.estilo, j, i); du = c * b; dv = a * b; }   // vertical: o mesmo modelo girado 90°
+        else { const [a, c] = ofs(W.estilo, i, j); du = a * b; dv = c * b; }
+        // distorção horizontal/vertical (perspectiva simples do Photoshop): estica um lado e encolhe o outro
+        const px = dh * (u - 0.5) * (v - 0.5) * -0.8, py = dvv * (v - 0.5) * (u - 0.5) * -0.8;
+        const ex = dvv ? dvv * 0.5 * (u - 0.5) * (1 - 2 * v) * -0.5 : 0, ey = dh ? dh * 0.5 * (v - 0.5) * (1 - 2 * u) * -0.5 : 0;
+        return { u: u + du + px + ex, v: v + dv + py + ey };
+    });
+    ieWarpSincCantos(t.quad);
+}
+function ieWarpDefinir(cfg = {}) {   // API: ieWarpDefinir({estilo:'arco', curvar:50, h:0, v:0, vertical:false})
+    if (!IE.doc) return false;
+    if (!IE.transf) ieTransfIniciar();
+    const t = IE.transf;
+    if (!t) return false;
+    t.modo = 'warp';
+    ieWarpIniciar(t);
+    Object.assign(t.warp, cfg);
+    if (t.warp.estilo !== 'personalizado') ieWarpEstilo(t);
+    ieTransfPrevia(); ieOpcoesRender?.(); ieDesenharSobre();
+    return true;
+}
+function ieWarpOpcoes(t) {
+    const W = t.warp || {};
+    const opt = IE_WARP_ESTILOS.map(([k, n]) => `<option value="${k}" ${W.estilo === k ? 'selected' : ''}>${ieT(n)}</option>`).join('');
+    const num = (k, rot) => `<label class="ie-op-campo">${ieT(rot)} <input type="number" data-warp="${k}" value="${Math.round(W[k] || 0)}" min="-100" max="100" step="1" style="width:56px">%</label>`;
+    return `<label class="ie-op-campo">${ieT('Deformação')} <select data-warp="estilo">${opt}</select></label>
+        <button class="ie-btn ie-btn-mini" data-warp="vertical" onclick="ieWarpOpcao(this)" title="${ieT('Mudar a orientação da deformação')}">${W.vertical ? ieT('Vertical') : ieT('Horizontal')}</button>
+        ${num('curvar', 'Curvar')}${num('h', 'H')}${num('v', 'V')}
+        <button class="ie-btn ie-btn-mini" data-warp="reset" onclick="ieWarpOpcao(this)" title="${ieT('Voltar a malha ao início')}">${ieT('Redefinir')}</button>`;
+}
+function ieWarpOpcao(el) {
+    const t = IE.transf;
+    if (!t) return;
+    if (!t.quad?.w) ieWarpIniciar(t);
+    const k = el.dataset.warp, W = t.warp;
+    if (k === 'reset') { t.quad.w = ieWarpDaBase(t.warpBase, (u, v) => ({ u, v })); ieWarpSincCantos(t.quad); Object.assign(W, { estilo: 'personalizado', curvar: 50, h: 0, v: 0 }); }
+    else if (k === 'vertical') { W.vertical = !W.vertical; if (W.estilo !== 'personalizado') ieWarpEstilo(t); }
+    else if (k === 'estilo') { W.estilo = el.value; if (W.estilo !== 'personalizado') ieWarpEstilo(t); }
+    else {
+        const v = parseFloat(el.value);
+        if (!isFinite(v)) return;
+        W[k] = ieClamp(v, -100, 100);
+        if (W.estilo === 'personalizado' && k === 'curvar') return;   // curvar só vale com um modelo escolhido
+        if (W.estilo !== 'personalizado' || W.h || W.v) { if (W.estilo === 'personalizado') { W.estilo = 'arco'; W.curvar = 0; } ieWarpEstilo(t); }
+    }
+    ieTransfPrevia(); ieOpcoesRender?.(k !== 'reset' && k !== 'vertical' && k !== 'estilo'); ieDesenharSobre();
+}
+function ieWarpUV(w, p) {   // ponto da tela → (u, v) da malha: busca na grade e refina por Newton
+    let best = null, bd = Infinity;
+    const N = 24;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+        const q = ieWarpPt(w, i / N, j / N), d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2;
+        if (d < bd) { bd = d; best = { u: i / N, v: j / N }; }
+    }
+    let { u, v } = best;
+    for (let it = 0; it < 8; it++) {
+        const e = 1e-4, P = ieWarpPt(w, u, v), Pu = ieWarpPt(w, u + e, v), Pv = ieWarpPt(w, u, v + e);
+        const a = (Pu.x - P.x) / e, b = (Pv.x - P.x) / e, c = (Pu.y - P.y) / e, d = (Pv.y - P.y) / e, det = a * d - b * c;
+        if (Math.abs(det) < 1e-9) break;
+        const rx = p.x - P.x, ry = p.y - P.y;
+        u = ieClamp(u + (d * rx - b * ry) / det, 0, 1); v = ieClamp(v + (-c * rx + a * ry) / det, 0, 1);
+    }
+    const P = ieWarpPt(w, u, v);
+    return { u, v, d: Math.hypot(P.x - p.x, P.y - p.y) };
+}
+function ieWarpAlca(t, p, doc) {
+    const w = t.quad.w, tol = 8 / doc.zoom;
+    for (const k of [0, 3, 12, 15]) if (Math.hypot(w[k].x - p.x, w[k].y - p.y) <= tol) return 'w' + k;
+    for (const k of [1, 2, 4, 8, 7, 11, 13, 14]) if (Math.hypot(w[k].x - p.x, w[k].y - p.y) <= tol) return 'w' + k;
+    const uv = ieWarpUV(w, p);
+    return uv.d <= Math.max(2, 3 / doc.zoom) ? 'wd' : 'nada';
+}
+// alça de borda → canto dono (no Photoshop a alça gira em volta do canto); canto leva junto as duas alças e o ponto interno
+const IE_WARP_VIZ = { 0: [1, 4, 5], 3: [2, 7, 6], 12: [8, 13, 9], 15: [11, 14, 10] };
+function ieWarpArrastar(t, a, p, ev) {
+    if (!a.w0) a.w0 = ieWarpCopia(t.quad.w);
+    const w = ieWarpCopia(a.w0), dx = p.x - a.p0.x, dy = p.y - a.p0.y;
+    if (a.h === 'wd') {   // puxa a superfície: menor mudança nos 16 pontos que leva o ponto agarrado até o mouse
+        if (!a.uv) a.uv = ieWarpUV(a.w0, a.p0);
+        const bu = ieWarpB(a.uv.u), bv = ieWarpB(a.uv.v);
+        let s2 = 0; const k = [];
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const v = bu[i] * bv[j]; k.push(v); s2 += v * v; }
+        for (let n = 0; n < 16; n++) { w[n].x += dx * k[n] / s2; w[n].y += dy * k[n] / s2; }
+    } else {
+        const n = +a.h.slice(1);
+        w[n].x += dx; w[n].y += dy;
+        if (IE_WARP_VIZ[n] && !ev.altKey) for (const m of IE_WARP_VIZ[n]) { w[m].x += dx; w[m].y += dy; }   // Alt: só o canto
+    }
+    t.quad.w = w;
+    ieWarpSincCantos(t.quad);
+    if (t.warp) t.warp.estilo = 'personalizado';
+    t.cx = (w[0].x + w[3].x + w[12].x + w[15].x) / 4; t.cy = (w[0].y + w[3].y + w[12].y + w[15].y) / 4;
+}
+function ieWarpSobre(ctx, doc, t) {
+    const w = t.quad.w, s = q => ieDocTela(q.x, q.y, doc), N = 32;
+    ctx.save();
+    ctx.strokeStyle = '#4aa3ff'; ctx.lineWidth = 1;
+    const curva = (f) => { ctx.beginPath(); for (let n = 0; n <= N; n++) { const q = s(f(n / N)); n ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); } ctx.stroke(); };
+    for (const g of [0, 1 / 3, 2 / 3, 1]) { curva(u => ieWarpPt(w, u, g)); curva(v => ieWarpPt(w, g, v)); }
+    // alças (linhas do canto até a alça + bolinha), como no Photoshop
+    ctx.strokeStyle = '#9ccfff';
+    for (const [c, al] of [[0, [1, 4]], [3, [2, 7]], [12, [8, 13]], [15, [11, 14]]]) for (const k of al) {
+        const A = s(w[c]), B = s(w[k]);
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(B.x, B.y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#222'; ctx.stroke(); ctx.strokeStyle = '#9ccfff';
+    }
+    ieAlcasDesenhar(ctx, [0, 3, 12, 15].map(k => { const a = s(w[k]); return [a.x, a.y]; }));
+    ctx.restore();
 }

@@ -319,6 +319,7 @@ Object.assign(I18N_EN, {
     "Dissolver": "Dissolve",
     "Dissolver precisa de WebGL2": "Dissolve needs WebGL2",
     "Distorcer": "Distort",
+    "Deformação": "Warp", "Arco inferior": "Arc Lower", "Arco superior": "Arc Upper", "Bojo": "Bulge", "Concha": "Shell", "Bandeira": "Flag", "Onda": "Wave", "Inflar": "Inflate", "Apertar": "Squeeze", "Subida": "Rise", "Torcer": "Twist", "Curvar": "Bend", "Redefinir": "Reset", "Personalizado": "Custom", "Aplique a deformação (Enter) antes de trocar o modo": "Apply the warp (Enter) before changing mode", "Mudar a orientação da deformação": "Change the warp orientation", "Voltar a malha ao início": "Reset the mesh",
     "Dividir": "Divide",
     "Dividir fatia": "Divide slice",
     "Divisão": "Division",

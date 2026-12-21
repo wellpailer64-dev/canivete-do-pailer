@@ -107,11 +107,11 @@ function ieOpcoesRender(soValores) {
             <label class="ie-op-campo">L <input type="number" data-t="sx" value="${(t.sx * 100).toFixed(1)}" step="0.1" style="width:64px">%</label>
             <label class="ie-op-campo">A <input type="number" data-t="sy" value="${(t.sy * 100).toFixed(1)}" step="0.1" style="width:64px">%</label>
             <label class="ie-op-campo">${ieT('Ângulo')} <input type="number" data-t="rot" value="${(t.rot * 180 / Math.PI).toFixed(1)}" step="0.1" style="width:64px">°</label>
-            <span class="ie-op-dica">${ieT('Shift: sem proporção · Alt: pelo centro · fora da caixa: girar')}</span>
+            ${t.modo === 'warp' ? ieWarpOpcoes(t) : `<span class="ie-op-dica">${ieT('Shift: sem proporção · Alt: pelo centro · fora da caixa: girar')}</span>`}
             <div class="ie-op-esp"></div>
             <button class="ie-btn ie-btn-mini" onclick="ieTransfCancelar()" title="Esc">${ieIco('x')} ${ieT('Cancelar')}</button>
             <button class="ie-btn ie-btn-mini ie-btn-primario" onclick="ieTransfAplicar()" title="Enter">${ieIco('check')} ${ieT('Aplicar')}</button>`;
-        if (soValores && box.dataset.modo === 'transf') {
+        if (soValores && box.dataset.modo === 'transf' && box.dataset.warp === String(t.modo === 'warp')) {
             box.querySelectorAll('input[data-t]').forEach(i => {
                 if (document.activeElement === i) return;
                 const k = i.dataset.t;
@@ -121,6 +121,7 @@ function ieOpcoesRender(soValores) {
             return;
         }
         box.dataset.modo = 'transf';
+        box.dataset.warp = String(t.modo === 'warp');
         box.innerHTML = html;
         return;
     }
@@ -254,6 +255,7 @@ function ieOpcoesInstalar() {
     if (!box || box._ok) return;
     box._ok = true;
     const ler = el => {
+        if (el.dataset.warp && IE.transf) { ieWarpOpcao(el); return; }
         if (el.dataset.t && IE.transf) {
             const t = IE.transf, v = parseFloat(el.value);
             if (!isFinite(v)) return;
@@ -1449,7 +1451,7 @@ const IE_MENUS = [
         ['Colar no lugar', 'colarLugar', 'Shift+Ctrl+V'], ['Limpar', 'limpar', 'Delete'], '-',
         ['Preencher...', 'preencher', 'Shift+F5'], ['Traçar...', 'tracar', ''], '-',
         ['Transformação livre', 'transformar', 'Ctrl+T'],
-        ['Transformar', [['Escala', 'tf:escala'], ['Girar', 'tf:girar'], ['Inclinar', 'tf:inclinar'], ['Distorcer', 'tf:distorcer'], ['Perspectiva', 'tf:perspectiva'], '-',
+        ['Transformar', [['Escala', 'tf:escala'], ['Girar', 'tf:girar'], ['Inclinar', 'tf:inclinar'], ['Distorcer', 'tf:distorcer'], ['Perspectiva', 'tf:perspectiva'], ['Deformação', 'tf:warp'], '-',
             ['Girar 180°', 'g180'], ['Girar 90° horário', 'g90h'], ['Girar 90° anti-horário', 'g90a'], '-', ['Inverter horizontal', 'fh'], ['Inverter vertical', 'fv']]]]],
     ['Imagem', [['Ajustes', [['Brilho/Contraste...', 'aj:brilho'], ['Níveis...', 'aj:niveis', 'Ctrl+L'], ['Curvas...', 'aj:curvas', 'Ctrl+M'], ['Exposição...', 'aj:exposicao'], '-',
         ['Vibratilidade...', 'aj:vibratilidade'], ['Matiz/Saturação...', 'aj:matiz', 'Ctrl+U'], ['Equilíbrio de cores...', 'aj:equilibrio', 'Ctrl+B'],
