@@ -1202,3 +1202,26 @@ def importar_pptx(caminho):
     if tema:
         doc["tema"] = tema
     return {"success": True, "doc": doc, "relatorio": sorted(set(relat))}
+
+
+def remover_fundo(caminho, modelo_id="birefnet-lite"):
+    """Efeitos > Remover fundo: lê a foto do disco (sem passar pixels pelo navegador), máscara IA leve, PNG com alfa
+    em <raiz>/Slider/sem_fundo; mesma foto + mesma data = devolve o arquivo já feito."""
+    import numpy as np
+    from PIL import Image
+    from Functions.removerfundo import garantir_modelo, _remover_fundo_onnx
+    st = os.stat(caminho)
+    chave = hashlib.sha1(f"{modelo_id}|{os.path.abspath(caminho)}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:12]
+    pasta = os.path.join(raiz_dados(), "Slider", "sem_fundo"); os.makedirs(pasta, exist_ok=True)
+    base = re.sub(r"[^\w-]", "_", os.path.splitext(os.path.basename(caminho))[0])[:30]
+    saida = os.path.join(pasta, f"{base}_sem_fundo_{chave}.png")
+    if not os.path.isfile(saida):
+        path, cfg = garantir_modelo(modelo_id)
+        img = Image.open(caminho); img.load()
+        rgba = img.convert("RGBA")
+        fundo = Image.new("RGB", rgba.size, (255, 255, 255)); fundo.paste(rgba.convert("RGB"), mask=rgba.getchannel("A"))
+        m = np.array(_remover_fundo_onnx(fundo, path, cfg).getchannel("A").resize(rgba.size))
+        a = np.minimum(m, np.array(rgba.getchannel("A")))
+        rgba.putalpha(Image.fromarray(a))
+        rgba.save(saida, optimize=False, compress_level=1)
+    return {"success": True, "path": saida.replace("\\", "/")}

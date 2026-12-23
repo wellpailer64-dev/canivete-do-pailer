@@ -5236,6 +5236,26 @@ class ApiBridge:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
+    def sd_remover_fundo(self, caminho):
+        from Functions import slider_kanivete
+        try:
+            return slider_kanivete.remover_fundo(caminho)
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def sd_preaquecer_fundo(self):
+        """abre a sessão da IA em segundo plano (aba Efeitos com foto): o 1º Remover fundo não espera carregar"""
+        def _vai():
+            try:
+                from Functions.removerfundo import garantir_modelo, _remover_fundo_onnx
+                from PIL import Image
+                path, cfg = garantir_modelo("birefnet-lite")
+                _remover_fundo_onnx(Image.new("RGB", (64, 64)), path, cfg)
+            except Exception:
+                pass
+        threading.Thread(target=_vai, daemon=True).start()
+        return {"success": True}
+
     def sd_importar_pptx(self, caminho):
         from Functions import slider_kanivete
         try:

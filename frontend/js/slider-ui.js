@@ -942,6 +942,7 @@ function sdPainelEfeitos(cs) {
         ${img ? `${sdR('fx.mov', 'Movimento', fx.mov || 0, 0, 200)}${fx.mov ? sdR('fx.movAng', 'Ângulo', fx.movAng || 0, -180, 180) : ''}
         ${sdR('fx.radial', 'Zoom (radial)', fx.radial || 0, 0, 100)}${sdR('fx.giro', 'Giro (radial)', fx.giro || 0, 0, 45)}
         ${fx.radial || fx.giro ? sdR('fx.radX', 'Centro ↔', fx.radX ?? 50, 0, 100) + sdR('fx.radY', 'Centro ↕', fx.radY ?? 50, 0, 100) : ''}` : '<div style="opacity:.6;font-size:11px;padding:4px 0">Movimento e radial: só em imagens.</div>'}`);
+    if (img && !SDU.rfQuente && sdApi() && sdApi().sd_preaquecer_fundo) { SDU.rfQuente = 1; sdApi().sd_preaquecer_fundo(); }
     if (img) h += sdSec('Remover fundo', SDU.rf ? `<div class="sd-rf"><div class="sd-rf-barra"><i id="sd-rf-p" style="width:${SDU.rf.p | 0}%"></i></div><span id="sd-rf-t">${sdEsc(SDU.rf.t)}</span></div>`
         : `<button class="sd-btn sd-larga" onclick="sdRemoverFundo()">✂ Remover fundo (IA)</button>`);
     h += `<button class="sd-btn sd-larga" onclick="sdFxAplicar({fx:null,filtros:null,sombra:null,desfoque:null})">Zerar efeitos</button>`;
@@ -951,7 +952,7 @@ function sdPainelEfeitos(cs) {
 async function sdRemoverFundo() {
     const api = sdApi(); if (SDU.rf) return;
     const cs = sdAlvos({}).filter(c => c.tipo === 'imagem' && c.src); if (!cs.length) return;
-    if (!api || !api.ie_mascara_assunto) { alert('Recurso indisponível nesta versão'); return; }
+    if (!api || !api.sd_remover_fundo) { alert('Recurso indisponível nesta versão (reabra o Kanivete)'); return; }
     const pinta = () => { const b = document.getElementById('sd-rf-p'), t = document.getElementById('sd-rf-t'); if (b) b.style.width = (SDU.rf.p | 0) + '%'; if (t) t.textContent = SDU.rf.t; };
     SDU.rf = { p: 2, t: 'Preparando...' }; sdRenderPaineis();
     const tic = setInterval(() => { SDU.rf.p += (92 - SDU.rf.p) * 0.06; pinta(); }, 250);   // a IA não diz o progresso: avança devagar até 92%
@@ -959,22 +960,9 @@ async function sdRemoverFundo() {
     try {
         for (let i = 0; i < cs.length; i++) {
             const c = cs[i], pre = cs.length > 1 ? `${i + 1}/${cs.length} · ` : '';
-            SDU.rf.t = pre + 'Carregando a foto...'; pinta();
-            const im = new Image(); im.crossOrigin = 'anonymous'; im.src = await sdUrl(c.src); await im.decode();
-            const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
-            const x = cv.getContext('2d'); x.drawImage(im, 0, 0);
-            SDU.rf.t = pre + 'Procurando o assunto (IA)...'; pinta();
-            const r = await api.ie_mascara_assunto(cv.toDataURL('image/png'));
-            if (!r || !r.success) throw new Error((r && r.error) || 'Não foi possível achar o assunto');
-            const m = new Image(); m.src = 'data:image/png;base64,' + r.png; await m.decode();
-            SDU.rf.t = pre + 'Recortando...'; pinta();
-            const mc = document.createElement('canvas'); mc.width = cv.width; mc.height = cv.height;
-            const mx = mc.getContext('2d'); mx.drawImage(m, 0, 0, cv.width, cv.height);
-            const a = mx.getImageData(0, 0, cv.width, cv.height).data, d = x.getImageData(0, 0, cv.width, cv.height), p = d.data;
-            for (let k = 0; k < p.length; k += 4) p[k + 3] = Math.min(p[k + 3], a[k]);   // cinza da máscara → alfa
-            x.putImageData(d, 0, 0);
-            const g = await api.sd_gravar_midia(cv.toDataURL('image/png'), (c.nome || 'foto') + ' sem fundo');
-            if (!g || !g.path) throw new Error((g && g.error) || 'Não consegui gravar o recorte');
+            SDU.rf.t = pre + 'Recortando o assunto (IA)...'; pinta();
+            const g = await api.sd_remover_fundo(c.src);   // tudo no Python: o navegador não deixa ler os pixels da foto (origem cruzada)
+            if (!g || !g.path) throw new Error((g && g.error) || 'Não consegui recortar');
             novos.push([c.id, g.path]);
         }
         SDU.rf.p = 100; SDU.rf.t = 'Pronto'; pinta();
