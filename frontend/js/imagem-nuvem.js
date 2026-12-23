@@ -59,7 +59,8 @@ function ieNuvemConta(box, s) {
     const msg = s.mensagem ? `<div class="ie-prop-nota" style="${s.erro ? 'color:#e66' : ''}">${ieEsc(s.mensagem)}</div>` : '';
     if (s.conectado) {
         el.innerHTML = `<div class="ie-nuvem-lin"><span>${ieT('Conta')}: <b>${ieEsc(s.email || ieT('conectada'))}</b></span><button class="ie-btn" data-a="sair">${ieT('Sair')}</button></div>
-            <div class="ie-prop-nota">${ieT('Salvar um projeto .iknv sobe sozinho para o seu Drive em KANIVETE Uploads › Photo Kanivete › cliente › mês. Mesma conta em outro aparelho = mesmos projetos.')}</div>`;
+            <div class="ie-prop-nota">${ieT('Salvar um projeto .iknv sobe sozinho para o seu Drive em KANIVETE Uploads › Photo Kanivete › cliente › mês. Mesma conta em outro aparelho = mesmos projetos.')}</div><div class="nj-prefs"></div>`;
+        if (typeof nuvemPrefs === 'function') nuvemPrefs(el.querySelector('.nj-prefs'), 'photo', 'Photo Kanivete');
     } else if (s.entrando) {
         el.innerHTML = `<div class="ie-nuvem-lin"><span>${ieT('Conclua o login no navegador...')}</span><button class="ie-btn" data-a="cancelar">${ieT('Cancelar')}</button></div>`;
     } else {

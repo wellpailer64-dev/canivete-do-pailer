@@ -309,3 +309,7 @@
 
 .sd-mesa.mao, .sd-mesa.mao * { cursor: grab !important; }
 .sd-mesa.mao-arrasta, .sd-mesa.mao-arrasta * { cursor: grabbing !important; user-select: none; }
+.sd-rf { display: flex; flex-direction: column; gap: 6px; }
+.sd-rf-barra { height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+.sd-rf-barra i { display: block; height: 100%; background: var(--primary); transition: width .25s; }
+.sd-rf span { font-size: 11px; opacity: .75; }

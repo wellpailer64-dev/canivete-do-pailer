@@ -77,8 +77,9 @@ async function nuvemRecentes(cfg) {
     r.itens.forEach(it => { if (it.local) porLocal[nlK(it.local)] = it; });
     cont._nlNovos = porLocal;
     nlPintar(cont, est);
-    // os que só existem na nuvem entram na própria lista de Recentes
-    const so = r.itens.filter(it => !it.local).slice(0, 24);
+    // os da nuvem que não estão nos Recentes (só na nuvem, ou já baixados no espelho) entram na mesma lista
+    const temCard = new Set([...cont.querySelectorAll('.ie-recente:not(.nl-so)')].map(b => nlK(cfg.chave(b))));
+    const so = r.itens.filter(it => !it.local || !temCard.has(nlK(it.local))).slice(0, 24);
     cont.querySelectorAll('.nl-so').forEach(e => e.remove());
     if (!so.length) return;
     let grade = cfg.grade();
@@ -94,10 +95,10 @@ async function nuvemRecentes(cfg) {
         b.title = `${it.name}\n${[it.cliente, it.aparelho].filter(Boolean).join(' · ')}`;
         const nome = nlEsc(it.name.replace(tira, ''));
         b.innerHTML = cfg.texto ? nome : `<span class="ie-recente-mini">${typeof ieIco === 'function' ? ieIco('type') : ''}</span><span class="ie-recente-nome">${nome}</span>`;
-        grade.appendChild(b); nlMarcar(b, 'so', cfg.texto);
+        grade.appendChild(b); nlMarcar(b, it.local ? (it.atualizado ? 'ok' : 'novo') : 'so', cfg.texto);
     });
     if (!cfg.texto && api.nuvem_miniaturas) {
-        const m = await api.nuvem_miniaturas(so.map(it => ({ id: it.id, md5Checksum: it.md5Checksum, thumbnailLink: it.thumbnailLink || '' }))).catch(() => null);
+        const m = await api.nuvem_miniaturas(so.map(it => ({ id: it.id, md5Checksum: it.md5Checksum, thumbnailLink: it.thumbnailLink || '', local: it.local || '' }))).catch(() => null);
         if (m && vez === cont._nlVez) cont.querySelectorAll('.nl-so').forEach(b => {
             const u = m[b.dataset.nlId], mini = b.querySelector('.ie-recente-mini');
             if (u && mini) { const s = mini.querySelector('.nl-nuvem'); mini.innerHTML = `<img src="${u}" alt="">`; if (s) mini.appendChild(s); }

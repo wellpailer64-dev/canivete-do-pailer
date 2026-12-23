@@ -4123,6 +4123,35 @@ class ApiBridge:
         from Functions import nuvem_projetos as n
         return {"success": n.enfileirar(path)}
 
+    def nuvem_config(self):
+        from Functions import nuvem_projetos as n
+        return n.config_completa()
+
+    def nuvem_definir_config(self, dados):
+        from Functions import nuvem_projetos as n
+        return n.definir_config(dados)
+
+    def nuvem_escolher_pasta(self, ferramenta=None):
+        """Escolhe a raiz do espelho (geral ou só de uma ferramenta). Nada escolhido = sem mudança."""
+        from Functions import nuvem_projetos as n
+        r = _window.create_file_dialog(_file_dialog_kind("FOLDER", webview.FOLDER_DIALOG))
+        if not r:
+            return {**n.config_completa(), "cancelado": True}
+        pasta = r[0] if isinstance(r, (list, tuple)) else r
+        return n.definir_config({"raizes": {ferramenta: pasta}} if ferramenta else {"raiz": pasta})
+
+    def nuvem_sincronizar(self):
+        from Functions import nuvem_projetos as n
+        n.acordar_sinc()
+        return {"success": True}
+
+    def nuvem_abrir_pasta(self, ferramenta=None):
+        from Functions import nuvem_projetos as n
+        p = n.raiz_espelho(ferramenta) if ferramenta else n.pasta_local()
+        os.makedirs(p, exist_ok=True)
+        os.startfile(p)
+        return {"success": True, "path": p}
+
     def ie_exportar(self, spec):
         from Functions import editor_imagem
         return editor_imagem.exportar(spec)

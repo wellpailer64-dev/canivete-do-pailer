@@ -71,7 +71,8 @@ function njConta(box, s, cfg, api) {
     el.dataset.k = k;
     if (s.conectado) {
         el.innerHTML = `<div class="nj-lin"><span>Conta: <b>${njEsc(s.email || 'conectada')}</b></span><button class="nj-btn" data-a="sair">Sair</button></div>
-            <div class="nj-nota">Salvar um projeto ${njEsc(cfg.ext)} sobe sozinho para o seu Drive em KANIVETE Uploads › ${njEsc(cfg.nome)} › cliente › mês. Mesma conta em outro aparelho = mesmos projetos.</div>`;
+            <div class="nj-nota">Salvar um projeto ${njEsc(cfg.ext)} sobe sozinho para o seu Drive em KANIVETE Uploads › ${njEsc(cfg.nome)} › cliente › mês. Mesma conta em outro aparelho = mesmos projetos.</div><div class="nj-prefs"></div>`;
+        nuvemPrefs(el.querySelector('.nj-prefs'), cfg.ferramenta, cfg.nome);
     } else if (s.entrando) {
         el.innerHTML = `<div class="nj-lin"><span>Conclua o login no navegador...</span><button class="nj-btn" data-a="cancelar">Cancelar</button></div>`;
     } else {
@@ -131,4 +132,36 @@ async function njLista(box, cfg, api, fim, toast) {
         fim();
         await cfg.abrir(rr.path);
     });
+}
+
+// Pasta no computador (espelho do Drive) e sincronia automática: comum às janelas do Photo, Vetor e Slider.
+// <raiz>/KANIVETE Uploads/<Ferramenta>/<cliente>/<AAAA-MM mês>/<projeto>; raiz geral ou só desta ferramenta.
+async function nuvemPrefs(el, ferramenta, nome) {
+    const api = window.pywebview && window.pywebview.api;
+    if (!el || !api || !api.nuvem_config) return;
+    const desenhar = c => {
+        const propria = !!c.raizes[ferramenta], sc = c.sinc || {};
+        const est = sc.andando ? `Sincronizando${sc.atual ? ': ' + njEsc(sc.atual) : '...'}`
+            : sc.quando ? `Última sincronia ${new Date(sc.quando * 1000).toLocaleTimeString()}${sc.baixados ? ` · ${sc.baixados} baixado(s)` : ''}${sc.pendentes_conflito ? ` · ${sc.pendentes_conflito} mudou nos dois aparelhos (decide ao abrir)` : ''}${sc.erro ? ' · ' + njEsc(sc.erro) : ''}` : '';
+        el.innerHTML = `<div class="nj-tit">Pasta neste computador</div>
+            <div class="nj-lin"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${njEsc(c.pastas[ferramenta])}">${njEsc(c.pastas[ferramenta])}</span>
+              <button class="nj-btn" data-p="abrir">Abrir</button></div>
+            <div class="nj-lin"><span class="nj-nota" style="margin:0">Raiz geral (todas as ferramentas): ${njEsc(c.raiz || c.padrao + ' (padrão)')}</span>
+              <button class="nj-btn" data-p="geral">Mudar</button>${c.raiz ? '<button class="nj-btn" data-p="padrao">Padrão</button>' : ''}</div>
+            <div class="nj-lin"><span class="nj-nota" style="margin:0">${propria ? 'Só o ' + njEsc(nome) + ' usa outra raiz' : 'O ' + njEsc(nome) + ' usa a raiz geral'}</span>
+              <button class="nj-btn" data-p="propria">${propria ? 'Trocar' : 'Separar'}</button>${propria ? '<button class="nj-btn" data-p="usar-geral">Usar a geral</button>' : ''}</div>
+            <div class="nj-lin"><label style="flex:1"><input type="checkbox" data-p="auto" ${c.auto ? 'checked' : ''}> Baixar sozinho tudo o que estiver na nuvem (a cada 10 min)</label>
+              <button class="nj-btn" data-p="sinc">Sincronizar agora</button></div>
+            <div class="nj-nota">Mesma organização do Drive: cliente › mês › arte. ${est}</div>`;
+        const on = (k, f) => el.querySelector(`[data-p="${k}"]`)?.addEventListener(k === 'auto' ? 'change' : 'click', f);
+        on('abrir', () => api.nuvem_abrir_pasta(ferramenta));
+        on('geral', async () => desenhar(await api.nuvem_escolher_pasta(null)));
+        on('padrao', async () => desenhar(await api.nuvem_definir_config({ raiz: '' })));
+        on('propria', async () => desenhar(await api.nuvem_escolher_pasta(ferramenta)));
+        on('usar-geral', async () => desenhar(await api.nuvem_definir_config({ raizes: { [ferramenta]: '' } })));
+        on('auto', async ev => desenhar(await api.nuvem_definir_config({ auto: ev.target.checked })));
+        on('sinc', async () => { await api.nuvem_sincronizar(); setTimeout(async () => desenhar(await api.nuvem_config()), 800); });
+        if (sc.andando) setTimeout(async () => { if (el.isConnected) desenhar(await api.nuvem_config()); }, 2000);
+    };
+    desenhar(await api.nuvem_config());
 }

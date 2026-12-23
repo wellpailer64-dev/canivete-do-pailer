@@ -938,6 +938,11 @@
   "nuvem_cliente",
   "nuvem_definir_cliente",
   "nuvem_enviar_agora",
+  "nuvem_config",
+  "nuvem_definir_config",
+  "nuvem_escolher_pasta",
+  "nuvem_sincronizar",
+  "nuvem_abrir_pasta",
   "kani_estado",
   "kani_baixar",
   "kani_enviar",
@@ -1644,6 +1649,36 @@
   },
   "nuvem_enviar_agora": {
    "args": "path",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_config": {
+   "args": "",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_definir_config": {
+   "args": "dados",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_escolher_pasta": {
+   "args": "ferramenta=None",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_sincronizar": {
+   "args": "",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_abrir_pasta": {
+   "args": "ferramenta=None",
    "modulos": [
     "nuvem_projetos as n"
    ]
@@ -3734,6 +3769,7 @@
   "Functions/mogrt.py": "Importar MOGRT (Motion Graphics Template do Premiere) no Vídeo Kanivete como Comp editável",
   "Functions/mogrt_export.py": "Exportar MOGRT (Motion Graphics Template) a partir de camadas do Vídeo Kanivete",
   "Functions/musicas.py": "musicas.py — Biblioteca de músicas do KANIVETE (fundo de vinhetas, AutoFrame, edição)",
+  "Functions/nuvem_identidade.py": "Identidade visual do cliente na nuvem: pasta padrão '01 - IDENTIDADE VISUAL' na raiz do cliente (local e Drive)",
   "Functions/nuvem_projetos.py": "Projetos na nuvem: login Google do KANIVETE e sincronia dos projetos (Photo primeiro) pelo Google Drive",
   "Functions/ofx.py": "import ctypes as C",
   "Functions/omnivoice_runner.py": "Runner isolado para operacoes pesadas do OmniVoice",

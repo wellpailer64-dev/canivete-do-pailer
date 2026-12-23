@@ -15,7 +15,7 @@ Folha das três lado a lado: `D:/Kanivete/Testes/pedro_ds/ref/c1.jpg`, `c3.jpg` 
 - Cores: amarelo `#FFCC0B`, cinza claro `#DADADA`/`#EDEDED` como base, texto `#3C3B3A`. Preto entra em 1 ou 2 slides, para contraste.
 - Fonte: SF Pro Display, já instalada (Regular, Bold, Heavy, Black). Frase em caixa baixa com o peso só nas palavras-chave.
   Caixa alta pesada só em capa de série condensada (estilo do Carrossel 3).
-- Fotos do Pedro: `00 - IDENTIDADE VISUAL/FOTOS/REFERENCIA/ESCOLHIDAS` (14 escolhidas). Logo: `00 - IDENTIDADE VISUAL/LOGOTIPO`.
+- Fotos do Pedro: `01 - IDENTIDADE VISUAL/FOTOS/REFERENCIA/ESCOLHIDAS` (14 escolhidas). Logo: `01 - IDENTIDADE VISUAL/LOGOTIPO`.
 
 ## Gramática da série
 1. **Capa = pôster**: Pedro grande, recortado (meio corpo, 50–60% da altura), título no alto em 2–4 linhas. Curva amarela ou letra "P" gigante atrás.

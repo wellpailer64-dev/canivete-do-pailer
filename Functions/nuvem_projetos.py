@@ -101,13 +101,143 @@ def _gravar(nome, valor):
 
 
 def pasta_local():
-    """Onde ficam os projetos baixados da nuvem que ainda não existem neste aparelho."""
+    """Raiz do espelho do Drive neste aparelho (<raiz>/KANIVETE Uploads/<Ferramenta>/<cliente>/<mês>/<projeto>)."""
+    return os.path.join(config()["raiz"] or _raiz_padrao(), RAIZ_NOME)
+
+
+# ─────────────────────────── pasta espelho e preferências ───────────────────────────
+def config():
+    """auto: baixa sozinho tudo o que estiver na nuvem; raiz: pasta geral do espelho ('' = padrão);
+    raizes: {ferramenta: pasta} para quem quiser separar uma ferramenta em outro disco."""
+    c = _ler("config.json", {})
+    return {"auto": c.get("auto", True) is not False, "raiz": c.get("raiz") or "",
+            "raizes": {k: v for k, v in (c.get("raizes") or {}).items() if k in FERRAMENTAS and v}}
+
+
+def definir_config(dados):
+    c = config()
+    dados = dados or {}
+    if "auto" in dados:
+        c["auto"] = bool(dados["auto"])
+    if "raiz" in dados:
+        c["raiz"] = str(dados["raiz"] or "")
+    for k, v in (dados.get("raizes") or {}).items():
+        if k in FERRAMENTAS:
+            if v:
+                c["raizes"][k] = str(v)
+            else:
+                c["raizes"].pop(k, None)
+    _gravar("config.json", c)
+    if c["auto"]:
+        acordar_sinc()
+    return config_completa()
+
+
+def config_completa():
+    c = config()
+    return {**c, "padrao": _raiz_padrao(), "pasta_local": pasta_local(),
+            "pastas": {f: raiz_espelho(f) for f in FERRAMENTAS}, "sinc": dict(_SINC)}
+
+
+def _raiz_padrao():
+    """Disco que já tem a pasta mestra Kanivete (fora do sistema) ganha; senão o disco fixo fora do sistema com mais
+    espaço livre (20 GB+); senão Documentos do usuário."""
+    import shutil
+    import string
+    sist = (os.environ.get("SystemDrive") or "C:").upper()[:2]
+    melhor, livre = None, -1
     try:
-        from Functions.midia import raiz_dados
-        base = raiz_dados()
+        tipo = ctypes.windll.kernel32.GetDriveTypeW
     except Exception:
-        base = os.path.join(os.path.expanduser("~"), "Documents")
-    return os.path.join(base, RAIZ_NOME)
+        tipo = None
+    for letra in string.ascii_uppercase[2:]:
+        d = f"{letra}:\\"
+        if d[:2] == sist or not tipo or tipo(d) != 3:      # 3 = disco fixo
+            continue
+        if os.path.isdir(os.path.join(d, "Kanivete")):
+            return os.path.join(d, "Kanivete")
+        try:
+            f = shutil.disk_usage(d).free
+        except OSError:
+            continue
+        if f > livre:
+            melhor, livre = d, f
+    if melhor and livre > 20 * 2 ** 30:
+        return os.path.join(melhor, "Kanivete")
+    return os.path.join(os.path.expanduser("~"), "Documents", "Kanivete")
+
+
+def raiz_espelho(ferramenta):
+    c = config()
+    base = c["raizes"].get(ferramenta) or c["raiz"] or _raiz_padrao()
+    return os.path.join(base, RAIZ_NOME, FERRAMENTAS.get(ferramenta, {"pasta": ferramenta})["pasta"])
+
+
+# ─────────────────────────── sincronia automática ───────────────────────────
+_SINC = {"andando": False, "atual": "", "baixados": 0, "quando": 0, "erro": "", "pendentes_conflito": 0}
+_SINC_EVT = threading.Event()
+_SINC_T = [None]
+
+
+def _iniciar_sinc():
+    with _TRAVA:
+        if not _SINC_T[0] or not _SINC_T[0].is_alive():
+            _SINC_T[0] = threading.Thread(target=_laco_sinc, name="nuvem-sinc", daemon=True)
+            _SINC_T[0].start()
+
+
+def acordar_sinc():
+    _iniciar_sinc()
+    _SINC_EVT.set()
+
+
+def _laco_sinc():
+    _SINC_EVT.wait(15)          # deixa o app abrir antes da primeira volta (ou já vai, se pediram agora)
+    while True:
+        _SINC_EVT.clear()
+        if config()["auto"] and _conta():
+            try:
+                sincronizar()
+            except Exception as e:
+                logging.exception("nuvem: sincronia")
+                _SINC["erro"] = str(e)
+        _SINC_EVT.wait(600)     # a cada 10 min (ou na hora, com acordar_sinc)
+
+
+def sincronizar(ferramentas=None):
+    """Espelho: baixa o que está na nuvem e falta aqui, e atualiza o que mudou só na nuvem. Projeto que mudou nos dois
+    lados fica como está (decide ao abrir, sem perder nada)."""
+    if _SINC["andando"]:
+        return dict(_SINC)
+    _SINC.update(andando=True, erro="", baixados=0, pendentes_conflito=0)
+    try:
+        for f in ferramentas or FERRAMENTAS:
+            for it in listar(f)["itens"]:
+                por_id = {v.get("id"): v for v in _ler("indice.json", {}).values() if v.get("id")}
+                e = por_id.get(it["id"])
+                if e and os.path.isfile(e["path"]):
+                    if e.get("remoto_md5") == it.get("md5Checksum"):
+                        continue
+                    if _md5(e["path"]) != e.get("local_md5"):
+                        _SINC["pendentes_conflito"] += 1
+                        continue
+                _SINC["atual"] = it["name"]
+                try:
+                    baixar(it["id"])
+                    _SINC["baixados"] += 1
+                except FalhaNuvem as err:
+                    _SINC["erro"] = f"{it['name']}: {err}"
+        if not ferramentas:     # identidade visual de cada cliente (logo, paleta, fontes) junto
+            _SINC["atual"] = "identidade visual"
+            try:
+                from Functions import nuvem_identidade
+                _SINC["identidade"] = nuvem_identidade.sincronizar_todos()
+            except Exception as err:
+                logging.exception("nuvem: identidade")
+                _SINC["erro"] = f"identidade: {err}"
+    finally:
+        _SINC.update(andando=False, atual="", quando=time.time())
+    return dict(_SINC)
 
 
 def _aparelho():
@@ -218,9 +348,12 @@ def status():
     fila = _ler("fila.json", [])
     if fila and conta and (not _WORKER[0] or not _WORKER[0].is_alive()):
         acordar()     # envios pendentes de outra sessão (sem internet, app fechado...)
+    if conta and config()["auto"]:
+        _iniciar_sinc()
     return {"conectado": bool(conta and conta.get("refresh_token")), "email": (conta or {}).get("email", ""),
             "entrando": _LOGIN["andando"], "mensagem": _LOGIN["mensagem"], "erro": _LOGIN["erro"],
-            "pendentes": len(fila), "enviando": dict(_ENVIO), "pasta_local": pasta_local()}
+            "pendentes": len(fila), "enviando": dict(_ENVIO), "pasta_local": pasta_local(), "sinc": dict(_SINC),
+            "auto": config()["auto"]}
 
 
 def entrar():
@@ -668,7 +801,9 @@ def enviar(caminho, ferramenta=None, cliente=None):
     if remoto and e.get("remoto_md5") and remoto.get("md5Checksum") != e["remoto_md5"]:
         conflito = True        # outro aparelho salvou depois da última sincronia deste
     if remoto and not conflito:
-        destino = _pasta_destino(ferramenta, cli, e.get("mes") or _mes(), token)
+        mes = e.get("mes") or _mes()
+        props["mes"] = mes
+        destino = _pasta_destino(ferramenta, cli, mes, token)
         meta = {"name": nome, "appProperties": props, **dica}
         r = _subir(caminho, token, meta, remoto["id"])
         if destino not in (remoto.get("parents") or []):     # cliente mudou: move de pasta
@@ -676,9 +811,9 @@ def enviar(caminho, ferramenta=None, cliente=None):
             _http(API + f"files/{remoto['id']}?" + urllib.parse.urlencode(
                 {"addParents": destino, "removeParents": antigos, "fields": "id"}), token=token, corpo={},
                 metodo="PATCH")
-        mes = e.get("mes") or _mes()
     else:
         mes = _mes()
+        props["mes"] = mes
         destino = _pasta_destino(ferramenta, cli, mes, token)
         if conflito:
             base, ext = os.path.splitext(nome)
@@ -779,7 +914,19 @@ def miniaturas(itens):
     pasta = os.path.join(_dir(), "miniaturas")
     os.makedirs(pasta, exist_ok=True)
     out, token = {}, None
+    locais = [it["local"] for it in (itens or [])[:40] if it.get("local") and os.path.isfile(it["local"])]
+    if locais:
+        try:
+            from Functions import editor_imagem
+            m = editor_imagem.miniaturas(locais)
+            for it in itens:
+                if it.get("local") in m:
+                    out[it["id"]] = m[it["local"]]
+        except Exception:
+            logging.exception("nuvem: miniatura local")
     for it in (itens or [])[:40]:
+        if it.get("id") in out:
+            continue
         try:
             arq = os.path.join(pasta, re.sub(r"[^\w-]", "", f"{it.get('id')}_{it.get('md5Checksum') or ''}")[:120] + ".jpg")
             if not os.path.isfile(arq):
@@ -827,6 +974,28 @@ def _baixar_para(arquivo_id, destino, token, md5_esperado=None):
     return h.hexdigest()
 
 
+def _mes_remoto(meta, token):
+    """Mês do projeto no Drive: o gravado ao subir; senão o nome da pasta-mãe (AAAA-MM Mês); senão a data dele."""
+    ap = meta.get("appProperties") or {}
+    if re.match(r"^\d{4}-\d{2} ", ap.get("mes") or ""):
+        return ap["mes"]
+    nomes = _ler("nomes_pastas.json", {})
+    for pai in meta.get("parents") or []:
+        if pai not in nomes:
+            try:
+                r, _ = _http(API + f"files/{pai}?fields=name", token=token)
+                nomes[pai] = r.get("name", "")
+                _gravar("nomes_pastas.json", nomes)
+            except FalhaNuvem:
+                continue
+        if re.match(r"^\d{4}-\d{2} ", nomes[pai]):
+            return nomes[pai]
+    try:
+        return _mes(dt.datetime.fromisoformat(meta["modifiedTime"].replace("Z", "+00:00")).timestamp())
+    except Exception:
+        return _mes()
+
+
 def _copia_conflito(caminho):
     base, ext = os.path.splitext(caminho)
     return f"{base} (nuvem {dt.datetime.now():%Y-%m-%d %H%M}){ext}"
@@ -835,7 +1004,8 @@ def _copia_conflito(caminho):
 def baixar(arquivo_id):
     """Traz um projeto da nuvem. Já existe aqui sem mudança local → atualiza por cima; com mudança local → cópia."""
     token = _token()
-    meta, _ = _http(API + f"files/{arquivo_id}?fields=id,name,md5Checksum,modifiedTime,appProperties", token=token)
+    meta, _ = _http(API + f"files/{arquivo_id}?fields=id,name,md5Checksum,modifiedTime,appProperties,parents",
+                    token=token)
     ap = meta.get("appProperties") or {}
     ferramenta = ap.get("ferramenta", "photo")
     idx = _ler("indice.json", {})
@@ -850,8 +1020,8 @@ def baixar(arquivo_id):
         destino = e["path"]
     else:
         nome = re.sub(r'[\\/:*?"<>|]', "-", meta["name"])
-        destino = os.path.join(pasta_local(), FERRAMENTAS.get(ferramenta, {"pasta": ferramenta})["pasta"],
-                               _limpar_nome(ap.get("cliente", SEM_CLIENTE)), nome)
+        destino = os.path.join(raiz_espelho(ferramenta), _limpar_nome(ap.get("cliente", SEM_CLIENTE)),
+                               _mes_remoto(meta, token), nome)
         if os.path.exists(destino):
             destino = _copia_conflito(destino)
     md5 = _baixar_para(arquivo_id, destino, token, meta.get("md5Checksum"))
@@ -951,6 +1121,13 @@ if __name__ == "__main__":
         out = baixar(a[1])
     elif cmd == "conferir":
         out = conferir_ao_abrir(a[1])
+    elif cmd == "sinc":
+        out = sincronizar()
+    elif cmd == "identidade":
+        from Functions import nuvem_identidade
+        out = nuvem_identidade.sincronizar(a[1]) if len(a) > 1 else nuvem_identidade.sincronizar_todos()
+    elif cmd == "config":
+        out = config_completa()
     elif cmd == "cliente":
         out = {"cliente": identificar_cliente(a[1])}
     else:
