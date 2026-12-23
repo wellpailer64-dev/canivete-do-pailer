@@ -344,9 +344,11 @@ def _remover_fundo_onnx(img_pil, modelo_path, cfg=None):
     # HWC → CHW → NCHW
     img_np = img_np.transpose(2, 0, 1)[np.newaxis, :].astype(np.float32)
 
-    sess    = _get_sessao(modelo_path)
-    input_n = sess.get_inputs()[0].name
-    output  = sess.run(None, {input_n: img_np})[0]
+    # DirectML: duas inferências simultâneas (pré-aquecer em thread + clique) derrubam o driver NVIDIA (crash nativo)
+    with _trava_sessao:
+        sess    = _get_sessao(modelo_path)
+        input_n = sess.get_inputs()[0].name
+        output  = sess.run(None, {input_n: img_np})[0]
 
     # Máscara → imagem original
     mask = output[0, 0]
