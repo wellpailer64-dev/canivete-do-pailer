@@ -241,9 +241,23 @@ def abrir(path, on_progress=None):
         return {"success": False, "error": "arquivo não encontrado"}
     doc_id = uuid.uuid4().hex[:12]
     doc = {"path": os.path.abspath(path), "mtime": os.stat(path).st_mtime_ns, "rgb": False, "tokens": []}
+    nuvem = None
+    if path.lower().endswith(EXT_IKNV):
+        try:   # projeto sincronizado: traz a versão mais nova da nuvem antes de abrir (sem internet, abre o local)
+            from Functions import nuvem_projetos
+            nuvem = nuvem_projetos.conferir_ao_abrir(path)
+            if nuvem.get("acao") == "atualizado":
+                doc["mtime"] = os.stat(path).st_mtime_ns
+        except Exception:
+            nuvem = None
     try:
         if path.lower().endswith(EXT_IKNV):
             r = _abrir_iknv(path, doc)
+            if nuvem and nuvem.get("acao") == "atualizado":
+                r.setdefault("avisos", []).append("Atualizado com a versão mais nova da nuvem.")
+            elif nuvem and nuvem.get("acao") == "conflito":
+                r.setdefault("avisos", []).append("A nuvem tinha outra versão deste projeto: ficou ao lado como "
+                                                  + os.path.basename(nuvem["copia"]))
         elif path.lower().endswith(EXT_PSD):
             r = _abrir_psd(path, doc, on_progress)
         else:

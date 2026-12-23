@@ -4048,7 +4048,64 @@ class ApiBridge:
 
     def ie_salvar_iknv(self, spec):
         from Functions import editor_imagem
-        return editor_imagem.salvar_iknv(spec)
+        r = editor_imagem.salvar_iknv(spec)
+        if r.get("success"):
+            try:   # projetos na nuvem: sobe em segundo plano (sem login, não faz nada)
+                from Functions import nuvem_projetos
+                nuvem_projetos.sugerir_clientes(spec.get("grupos") or [])
+                r["nuvem"] = nuvem_projetos.enfileirar(r["path"], "photo")
+            except Exception:
+                pass
+        return r
+
+    # projetos na nuvem (Functions/nuvem_projetos.py): login Google do app + sincronia pelo Drive
+    def nuvem_status(self):
+        from Functions import nuvem_projetos as n
+        return n.status()
+
+    def nuvem_entrar(self):
+        from Functions import nuvem_projetos as n
+        try:
+            return n.entrar()
+        except n.FalhaNuvem as e:
+            return {**n.status(), "erro": True, "mensagem": str(e)}
+
+    def nuvem_cancelar(self):
+        from Functions import nuvem_projetos as n
+        return n.cancelar_login()
+
+    def nuvem_sair(self):
+        from Functions import nuvem_projetos as n
+        return n.sair()
+
+    def nuvem_listar(self, ferramenta="photo"):
+        from Functions import nuvem_projetos as n
+        try:
+            return n.listar(ferramenta)
+        except n.FalhaNuvem as e:
+            return {"success": False, "error": str(e)}
+
+    def nuvem_baixar(self, arquivo_id):
+        from Functions import nuvem_projetos as n
+        try:
+            return n.baixar(arquivo_id)
+        except n.FalhaNuvem as e:
+            return {"success": False, "error": str(e)}
+
+    def nuvem_cliente(self, path, grupos=None):
+        from Functions import nuvem_projetos as n
+        n.sugerir_clientes(grupos or [])
+        return {"cliente": n.identificar_cliente(path), "clientes": n.clientes() + [c for c in n.sugestoes() if c not in n.clientes()]}
+
+    def nuvem_definir_cliente(self, path, cliente):
+        from Functions import nuvem_projetos as n
+        r = n.definir_cliente(path, cliente)
+        n.enfileirar(path)
+        return r
+
+    def nuvem_enviar_agora(self, path):
+        from Functions import nuvem_projetos as n
+        return {"success": n.enfileirar(path)}
 
     def ie_exportar(self, spec):
         from Functions import editor_imagem

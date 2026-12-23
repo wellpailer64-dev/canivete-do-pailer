@@ -64,7 +64,12 @@ async function ieAbrirArquivo(path) {
     try {
         const r = await api.ie_abrir(path);
         if (!r || !r.success) { ieToast(`${ieT('Não abriu')}: ${(r && r.error) || ''}`); return null; }
-        if (r.iknv) return await ieMontarIknv(r, path);
+        if (r.iknv) {
+            const d = await ieMontarIknv(r, path);
+            const nv = (r.avisos || []).find(a => /nuvem/i.test(a));   // projeto sincronizado: veio versão nova da nuvem
+            if (nv) ieToast(nv);
+            return d;
+        }
         const doc = ieNovoDoc({ nome: r.nome, w: r.w, h: r.h, dpi: r.dpi, path, psdPath: r.psd ? path : null, pyId: r.doc, bits: r.bits, modo: r.modo, avisos: r.avisos || [] });
         doc.fatias = (r.fatias || []).map(f => ({ ...f, id: ++doc.seqFatia }));
         doc.verFatias = doc.fatias.length > 0;   // documento com fatias abre com elas à vista (carrossel: conferir as páginas)
@@ -578,7 +583,7 @@ async function ieSalvarIknv(doc, destino) {
             await ieEnviar(ini.url, e.k, e.c);
             ieCarregando(null, 5 + ++feitos / envios.length * 85);
         });
-        const r = await api.ie_salvar_iknv({ sessao: ini.sessao, destino, documento: JSON.stringify(documento), doc: doc.pyId });
+        const r = await api.ie_salvar_iknv({ sessao: ini.sessao, destino, documento: JSON.stringify(documento), doc: doc.pyId, grupos: typeof ieNuvemGrupos === 'function' ? ieNuvemGrupos() : [] });
         if (!r || !r.success) { ieToast(`${ieT('Não salvou')}: ${(r && r.error) || ''}`); return false; }
         doc.path = r.path;
         doc.nome = ieNomeArq(r.path).replace(/\.iknv$/i, '');
@@ -1115,6 +1120,7 @@ function ieAlinhar(a) {
 const IE_CMDS = {
     novo: () => ieNovoDialogo(),
     abrir: () => ieAbrirDialogo(),
+    nuvem: () => ieNuvemDialogo(),
     abrirCaminho: doc => { if (doc && doc.path) ieApi().reveal_file(doc.path); else ieToast(ieT('Documento ainda não salvo')); },   // pasta do documento no Explorer
     colocar: async () => { const r = await ieApi()?.ie_dialogo_abrir(true); if (r && r.success) for (const p of r.paths) await ieColocarArquivo(p); },
     salvar: () => ieSalvar(false),

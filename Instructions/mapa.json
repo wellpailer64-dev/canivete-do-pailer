@@ -523,6 +523,7 @@
     "imagem-harmonizar.js",
     "imagem-janela.js",
     "imagem-nucleo.js",
+    "imagem-nuvem.js",
     "imagem-paineis.js",
     "imagem-prancheta.js",
     "imagem-recuperar.js",
@@ -924,6 +925,15 @@
   "hardware_estado",
   "hardware_definir_modo",
   "pasta_render",
+  "nuvem_status",
+  "nuvem_entrar",
+  "nuvem_cancelar",
+  "nuvem_sair",
+  "nuvem_listar",
+  "nuvem_baixar",
+  "nuvem_cliente",
+  "nuvem_definir_cliente",
+  "nuvem_enviar_agora",
   "kani_estado",
   "kani_baixar",
   "kani_enviar",
@@ -1031,7 +1041,7 @@
    "modulos": []
   },
   "select_file": {
-   "args": "tool",
+   "args": "tool, directory=None",
    "modulos": []
   },
   "select_image": {
@@ -1552,7 +1562,62 @@
   "ie_salvar_iknv": {
    "args": "spec",
    "modulos": [
-    "editor_imagem"
+    "editor_imagem",
+    "nuvem_projetos"
+   ]
+  },
+  "nuvem_status": {
+   "args": "",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_entrar": {
+   "args": "",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_cancelar": {
+   "args": "",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_sair": {
+   "args": "",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_listar": {
+   "args": "ferramenta=\"photo\"",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_baixar": {
+   "args": "arquivo_id",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_cliente": {
+   "args": "path, grupos=None",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_definir_cliente": {
+   "args": "path, cliente",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_enviar_agora": {
+   "args": "path",
+   "modulos": [
+    "nuvem_projetos as n"
    ]
   },
   "ie_exportar": {
@@ -3637,6 +3702,7 @@
   "Functions/mogrt.py": "Importar MOGRT (Motion Graphics Template do Premiere) no Vídeo Kanivete como Comp editável",
   "Functions/mogrt_export.py": "Exportar MOGRT (Motion Graphics Template) a partir de camadas do Vídeo Kanivete",
   "Functions/musicas.py": "musicas.py — Biblioteca de músicas do KANIVETE (fundo de vinhetas, AutoFrame, edição)",
+  "Functions/nuvem_projetos.py": "Projetos na nuvem: login Google do KANIVETE e sincronia dos projetos (Photo primeiro) pelo Google Drive",
   "Functions/ofx.py": "import ctypes as C",
   "Functions/omnivoice_runner.py": "Runner isolado para operacoes pesadas do OmniVoice",
   "Functions/omnivoice_tool.py": "Ferramenta OmniVoice: geração e sintese de voz sob demanda",
@@ -3714,6 +3780,7 @@
   "teste_corte_alt": "Máscara de corte com Alt + clique na divisa entre duas camadas (como no Photoshop), com mouse de verdade no app de",
   "teste_corte_generativo": "Corte C e expansão: testa em navegador isolado, com IA sintética",
   "teste_cpin": "Fixar cantos (efeito 'cpin', editor-cpin.js + video_cutter._cpin_*) no app de verdade: vídeo xadrez 1280x720,",
+  "teste_cpin_folga": "Fixar cantos encolhendo a camada (passa-baixa): fora da tela presa o alfa tem de ser 0",
   "teste_dissolver": "Filtro > Dissolver (Liquify) com mouse de verdade (app em --agente=9333; não mexa no mouse durante)",
   "teste_editar": "Editar › Atenuar, Colar especial (dentro/fora) e Localizar e substituir texto do Photo Kanivete (app em --agente=9333)",
   "teste_estab": "Estabilizador (editor-estab.js + Functions/estabilizador.py) no app de verdade: abre um trecho tremido real, aplica o",
@@ -3759,6 +3826,7 @@
   "teste_planar": "Rastreador planar (Functions/rastreador.rastrear_planar) contra gabarito sintético: superfície texturizada em",
   "teste_play": "teste_play.py — Mede o play do Pocket Editor no app de verdade (modo agente) e reprova se engasgar",
   "teste_ponte": "Teste da ponte Vetor <-> Photo (app em --agente=9333). Ponte Vetor ↔ Photo: objeto inteligente vetorial (ida, filtro inteligente, ampliar sem pixeliza",
+  "teste_prancheta_export": "Exportar pranchetas: camada solta (fora de prancheta) entra no PNG, como na tela; outra prancheta não",
   "teste_pranchetas": "Pranchetas do Vetor Kanivete como no Illustrator — app em --agente=9333",
   "teste_premiere": "Confere a importação de um projeto do Premiere (Functions/premiere.py) contra o próprio XML do .prproj",
   "teste_premiere_xml": "Teste da exportação para o Premiere (XML do Final Cut Pro 7): Functions/premiere_xml.py",

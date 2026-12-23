@@ -1452,7 +1452,7 @@ function ieBotoesGirar(comAngulo) {
 // ─────────────────────────── menus ───────────────────────────
 // [rótulo, comando, atalho] | '-' | [rótulo, [submenu]]
 const IE_MENUS = [
-    ['Arquivo', [['Novo...', 'novo', 'Shift+Ctrl+N'], ['Abrir...', 'abrir', 'Ctrl+O'], ['Colocar imagem...', 'colocar', 'Shift+Ctrl+P'], ['Gerar imagem com IA...', 'gerarImagem', ''], '-',
+    ['Arquivo', [['Novo...', 'novo', 'Shift+Ctrl+N'], ['Abrir...', 'abrir', 'Ctrl+O'], ['Projetos na nuvem...', 'nuvem', ''], ['Colocar imagem...', 'colocar', 'Shift+Ctrl+P'], ['Gerar imagem com IA...', 'gerarImagem', ''], '-',
         ['Salvar', 'salvar', 'Ctrl+S'], ['Salvar como...', 'salvarComo', 'Shift+Ctrl+S'], ['Exportar como...', 'exportar', 'Alt+Shift+Ctrl+W'], ['Exportar fatias...', 'exportarFatias'], '-', ['Animar no Vídeo Kanivete...', 'ponteLevar'], ['Animar a tira inteira (carrossel)...', 'ponteLevarInteiro'], '-',
         ['Fechar', 'fechar', 'Ctrl+W']]],
     ['Editar', [['Desfazer', 'desfazer', 'Ctrl+Z'], ['Refazer', 'refazer', 'Shift+Ctrl+Z'], '-',
@@ -1698,7 +1698,7 @@ function ieTeclaSolta(ev) {
 // ─────────────────────────── comandos ───────────────────────────
 function ieCmdPode(c) {
     const doc = IE.doc, L = doc && ieAtiva(doc);
-    if (['novo', 'abrir'].includes(c)) return true;
+    if (['novo', 'abrir', 'nuvem'].includes(c)) return true;
     if (!doc) return false;
     if (c === 'desfazer') return doc.hist.i > 0;
     if (c === 'refazer') return doc.hist.i < doc.hist.itens.length - 1;
@@ -1726,7 +1726,7 @@ async function ieCmd(c) {
     if (['g180', 'g90h', 'g90a', 'fh', 'fv'].includes(c)) return ieTransfRapida(c);
     const fn = IE_CMDS[c];
     if (!fn) return;
-    if (!doc && !['novo', 'abrir', 'colar', 'telaProxima', 'telaAnterior', 'tela0', 'tela1', 'tela2'].includes(c)) return;
+    if (!doc && !['novo', 'abrir', 'nuvem', 'colar', 'telaProxima', 'telaAnterior', 'tela0', 'tela1', 'tela2'].includes(c)) return;
     if (IE.transf && !['transformar'].includes(c) && !c.startsWith('tf:')) ieTransfAplicar();
     try { await fn(doc); } catch (e) { console.error('[editor de imagem] comando', c, e); ieToast(`${ieT('Erro')}: ${e.message || e}`); }
 }
