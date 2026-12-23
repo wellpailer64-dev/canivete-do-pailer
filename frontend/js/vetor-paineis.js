@@ -75,7 +75,7 @@ function vkMontar() {
     vkMenus();
     vkEventos();
     vkRecentesUi();
-    setTimeout(() => typeof vkRecuperacaoVerificar === "function" && vkRecuperacaoVerificar(), 600);   // trabalho não salvo de uma sessão que caiu
+    setTimeout(() => typeof vkRecuperacaoBotao === "function" && vkRecuperacaoBotao(), 600);   // trabalho não salvo: botão discreto no lobby (sem janela sozinha)
 }
 
 // ─────────────────────────── menus ───────────────────────────

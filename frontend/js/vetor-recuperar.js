@@ -1,7 +1,8 @@
 // Vetor Kanivete — SALVAMENTO AUTOMÁTICO e RECUPERAÇÃO (como o "Recuperação de dados" do Illustrator).
 // A cada 30 s, se o documento mudou desde a última cópia, guarda o JSON em %APPDATA%/CaniveteDoPailer/vetor_recuperacao/<uid>.json.
 // Salvar apaga a cópia; trocar de documento com alteração pendente guarda a cópia antes (sem diálogo que trave).
-// Ao abrir o Vetor, cópias que sobraram (queda, fechou sem salvar) aparecem com Recuperar / Descartar.
+// Cópias que sobraram (queda, fechou sem salvar) NÃO abrem janela sozinhas (o Pailer pediu, 2026-12-23): o lobby mostra
+// um botão "Trabalho não salvo (N)" que abre a lista com Recuperar / Descartar.
 VK.autosalvo = { versao: -1, uid: null };
 function vkUid() { if (VK.doc && !VK.doc.uid) VK.doc.uid = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); return VK.doc && VK.doc.uid; }
 async function vkAutosalvar(forcar = false) {
@@ -40,7 +41,21 @@ setInterval(() => { vkAutosalvar(); }, 30000);
         return { recuperado: VK.doc.nome, caminho: VK.path, objetos: vkTodos().length };
     });
 })();
-// aviso ao abrir o Vetor
+// botão discreto no lobby do Vetor (some quando não há cópias)
+async function vkRecuperacaoBotao() {
+    let L = [];
+    try { L = await vkApi().vk_recuperaveis(); } catch (e) { return; }
+    const box = document.querySelector('#vk-inicio .ie-inicio-box'); if (!box) return;
+    let el = box.querySelector(':scope > .vk-recup-lobby');
+    if (!L.length) { el?.remove(); return; }
+    if (!el) {
+        el = document.createElement('div'); el.className = 'ie-inicio-abertos vk-recup-lobby';
+        box.appendChild(el);
+        el.addEventListener('click', e => { if (e.target.closest('[data-recup]')) vkRecuperacaoVerificar(); });
+    }
+    el.innerHTML = `<div class="ie-recentes-tit">Recuperação</div><div class="ie-inicio-abertos-lista"><button class="ie-btn" data-recup="1" title="Cópias guardadas de documentos fechados sem salvar">Trabalho não salvo (${L.length})</button></div>`;
+}
+// lista de recuperação (pelo botão do lobby)
 async function vkRecuperacaoVerificar() {
     let L = [];
     try { L = await vkApi().vk_recuperaveis(); } catch (e) { return; }
@@ -53,8 +68,8 @@ async function vkRecuperacaoVerificar() {
         </div><div class="ie-dlg-pe"><button class="ie-btn" data-x>Depois</button></div>`, (m, fechar) => {
         m.addEventListener('click', async e => {
             const r = e.target.closest('[data-rec]'), d = e.target.closest('[data-desc]');
-            if (r) { fechar(); await vkCmdUi('recuperacao', { acao: 'recuperar', uid: r.dataset.rec }); vkToast('Recuperado: salve com Ctrl+S'); }
-            if (d) { await vkApi().vk_descartar_recuperacao(d.dataset.desc); d.closest('.vk-linha').remove(); if (!m.querySelector('[data-rec]')) fechar(); }
+            if (r) { fechar(); await vkCmdUi('recuperacao', { acao: 'recuperar', uid: r.dataset.rec }); vkToast('Recuperado: salve com Ctrl+S'); vkRecuperacaoBotao(); }
+            if (d) { await vkApi().vk_descartar_recuperacao(d.dataset.desc); d.closest('.vk-linha').remove(); if (!m.querySelector('[data-rec]')) fechar(); vkRecuperacaoBotao(); }
         });
     });
 }
