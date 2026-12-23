@@ -1097,8 +1097,9 @@ def salvar_png(dados_b64, caminho):
 
 
 # ─────────────────────────── .aknv ───────────────────────────
-def salvar(doc, caminho):
-    """doc (dict) → zip .aknv: documento.json + imagens/ (cópia de cada imagem; o doc guarda o nome no zip)."""
+def salvar(doc, caminho, previa=None):
+    """doc (dict) → zip .aknv: documento.json + imagens/ (cópia de cada imagem; o doc guarda o nome no zip) +
+    previa.png (1ª prancheta reduzida, data URL do editor: miniatura dos Recentes e da nuvem)."""
     if not caminho.lower().endswith(".aknv"):
         caminho += ".aknv"
     doc = json.loads(json.dumps(doc))
@@ -1119,6 +1120,12 @@ def salvar(doc, caminho):
                 f["zip"] = "fontes/" + os.path.basename(f["arquivo"])
                 z.write(f["arquivo"], f["zip"])
         z.writestr("documento.json", json.dumps(doc, ensure_ascii=False))
+        if previa and "," in str(previa):
+            try:
+                import base64
+                z.writestr("previa.png", base64.b64decode(str(previa).split(",", 1)[1]))
+            except Exception:
+                pass
     os.replace(tmp, caminho)
     return {"success": True, "path": caminho, "nome": os.path.basename(caminho)}
 

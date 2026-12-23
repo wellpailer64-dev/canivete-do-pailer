@@ -724,10 +724,12 @@ def listar(ferramenta="photo"):
 
 
 def _dica_miniatura(caminho):
-    """Miniatura dos Recentes (Photo) vai junto como thumbnail do Drive: o outro aparelho mostra o card com imagem."""
+    """Miniatura dos Recentes vai junto como thumbnail do Drive: o outro aparelho mostra o card com imagem."""
     try:
         from Functions import editor_imagem
         arq = editor_imagem._arq_miniatura(caminho)
+        if not (os.path.isfile(arq) and os.path.getmtime(arq) >= os.path.getmtime(caminho)):
+            editor_imagem.miniaturas([caminho])      # refaz da previa.png do zip (Photo, Vetor, Slider)
         if os.path.isfile(arq) and os.path.getsize(arq) < 1_900_000:
             import base64
             with open(arq, "rb") as f:

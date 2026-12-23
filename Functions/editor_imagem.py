@@ -2146,7 +2146,7 @@ def _gerar_miniatura(path):
     ext = os.path.splitext(path)[1].lower()
     if ext in (".psd", ".psb"):
         return _miniatura_psd(path)
-    if ext == ".iknv":
+    if ext in (".iknv", ".aknv", ".dknv"):   # Photo, Vetor e Slider guardam previa.png no zip
         import zipfile
         with zipfile.ZipFile(path) as z:
             return Image.open(io.BytesIO(z.read("previa.png"))) if "previa.png" in z.namelist() else None

@@ -187,8 +187,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const r = orig.apply(this, arguments);
             const el = document.getElementById('vk-recentes');
             let l = []; try { l = JSON.parse(localStorage.getItem('vk-recentes') || '[]'); } catch (e) { /* sem storage */ }
-            nuvemRecentes({ ferramenta: 'vetor', ext: '.aknv', cont: el, lista: l, chave: b => b.dataset.c, texto: true,
-                grade: () => el && el.querySelector('.ie-recentes-tit') ? el : null,
+            nuvemRecentes({ ferramenta: 'vetor', ext: '.aknv', cont: el, lista: l, chave: b => b.dataset.c,
+                grade: () => el && el.querySelector('.ie-recentes-grade'),
                 abrir: p => vkCmdUi('abrir', { caminho: p }), toast: m => vkToast(m) });
             return r;
         };
@@ -198,9 +198,9 @@ document.addEventListener('DOMContentLoaded', () => {
         sdLobby = function () {
             const r = orig.apply(this, arguments);
             const el = document.querySelector('#sd-inicio .kl-lista');
-            nuvemRecentes({ ferramenta: 'slider', ext: '.dknv', cont: el, lista: sdRecentes(), texto: true,
+            nuvemRecentes({ ferramenta: 'slider', ext: '.dknv', cont: el, lista: sdRecentes(),
                 chave: b => (b.dataset.sdl || '').startsWith('arq:') ? b.dataset.sdl.slice(4) : '',
-                grade: () => el && el.querySelector('.ie-recentes-tit') ? el : null, toast: m => sdToast(m),
+                grade: () => el && el.querySelector('.ie-recentes-grade'), toast: m => sdToast(m),
                 abrir: async p => { if (await sdPodeDescartar()) { const r2 = await sdUi('abrir', { caminho: p }); if (r2 && !r2.cancelado) { sdRelatorio(r2); sdMostrarEditor(); } } } });
             return r;
         };

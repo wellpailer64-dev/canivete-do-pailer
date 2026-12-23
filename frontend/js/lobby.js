@@ -39,6 +39,17 @@ function klFundo(el, cor, vid) {
 }
 
 // Photo/Vetor: a caixa do meio vira o lobby padrão (mesmos ids e a mesma .ie-inicio-box por dentro)
+// miniaturas dos cards de Recentes (Vetor, Slider: mesmo padrão do Photo). chave(btn) → caminho do projeto
+function klMiniaturas(cont, chave) {
+    const api = window.pywebview && window.pywebview.api;
+    if (!cont || !api || !api.ie_miniaturas) return;
+    const bs = [...cont.querySelectorAll('.ie-recente:not(.nl-so)')], ps = bs.map(chave).filter(Boolean);
+    if (!ps.length) return;
+    api.ie_miniaturas(ps).then(m => bs.forEach(b => {
+        const u = m && m[chave(b)], mini = b.querySelector('.ie-recente-mini');
+        if (u && mini) { const s = mini.querySelector('.nl-nuvem'); mini.innerHTML = `<img src="${u}" alt="">`; if (s) mini.appendChild(s); }
+    })).catch(() => {});
+}
 function klPadrao(el, o) {
     if (el.dataset.kl) return;
     const raiz = el.closest('.ie'), box = el.querySelector('.ie-inicio-box'); if (!raiz || !box) return;

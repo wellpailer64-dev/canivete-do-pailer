@@ -4734,9 +4734,9 @@ class ApiBridge:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def vk_salvar(self, doc, path):
+    def vk_salvar(self, doc, path, previa=None):
         from Functions import vetor_kanivete, nuvem_projetos
-        return nuvem_projetos.apos_salvar(vetor_kanivete.salvar(doc, path), "vetor")
+        return nuvem_projetos.apos_salvar(vetor_kanivete.salvar(doc, path, previa), "vetor")
 
     def vk_texto_geometria(self, spec):
         from Functions import vetor_kanivete

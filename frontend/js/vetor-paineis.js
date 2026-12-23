@@ -535,8 +535,10 @@ function vkAvisoAgente(t) { const box = vkEl('vk-avisos'); if (!box) return; con
 function vkRecentesUi() {
     const el = vkEl('vk-recentes'); if (!el) return;
     let l = []; try { l = JSON.parse(localStorage.getItem('vk-recentes') || '[]'); } catch (e) { /* sem storage */ }
-    el.innerHTML = l.length ? `<div class="ie-recentes-tit">Recentes</div>${l.map(c => `<button class="ie-recente" data-c="${vkEsc_(c)}">${vkEsc_(c.split(/[\\/]/).pop())}</button>`).join('')}` : '';
+    // cards com miniatura, no mesmo padrão dos Recentes do Photo (previa.png do .aknv / cache ie_miniaturas)
+    el.innerHTML = l.length ? `<div class="ie-recentes-tit">Recentes</div><div class="ie-recentes-grade">${l.map(c => `<button class="ie-recente" data-c="${vkEsc_(c)}" title="${vkEsc_(c)}"><span class="ie-recente-mini">${typeof ieIco === 'function' ? ieIco('type') : ''}</span><span class="ie-recente-nome">${vkEsc_(c.split(/[\\/]/).pop().replace(/\.aknv$/i, ''))}</span></button>`).join('')}</div>` : '';
     el.onclick = e => { const b = e.target.closest('[data-c]'); if (b) vkCmdUi('abrir', { caminho: b.dataset.c }); };
+    klMiniaturas(el, b => b.dataset.c);
 }
 // monta quando a página abre pela 1ª vez (e carrega a lista de fontes do Photo Kanivete, se ainda não veio)
 document.addEventListener('DOMContentLoaded', () => {

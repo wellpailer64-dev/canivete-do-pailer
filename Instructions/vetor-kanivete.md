@@ -61,6 +61,7 @@ O essencial (o que um designer de impressão usa todo dia), e como ficou aqui:
 | Abrir PDF/AI/SVG/EPS | trabalhar com arquivo de cliente | PDF/AI (compatível com PDF), SVG, PPTX (EPS: não) |
 
 `.aknv` abre no KANIVETE por duplo clique (associação HKCU em Functions/projeto.py; roteado em `abrirProjetoExterno`).
+`.aknv` guarda `previa.png` (1ª prancheta, ao salvar): miniatura dos Recentes e da nuvem, igual ao Photo e ao Slider.
 
 - Aparência em grupo (contorno/preenchimento extra no conjunto); prévia de separações e `tinta_em` com efeitos, Aparência, malha, símbolos, máscara de opacidade e padrões; SVG com `<filter>` (sombra, brilho, desfoque), `<pattern>`, `<mask>`, símbolos e malha.
 - Vínculos (aba): cada imagem com ppi efetivo, modo, usos e estado (ok / mudou / sem_original / faltando, pela assinatura sha1 do original); `vinculos`, `revincular` (mantém largura e posição), `atualizar_vinculo` (sem alvo: todas as alteradas). `frontend/js/vetor-vinculos.js`.

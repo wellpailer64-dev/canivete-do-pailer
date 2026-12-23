@@ -27,7 +27,7 @@
         VK.hist = []; VK.futuro = []; VK.sel = []; VK._antes = null; VK.sujo = false;
         VK.ativa = VK.doc.pranchetas[0].id; VK.camadaAtiva = VK.doc.camadas.at(-1).id; VK.relatorio = r.relatorio || []; VK.corTela.clear();
         setTimeout(() => { vkEnquadrar(); if (VK.relatorio.length && typeof vkMostrarRelatorio === 'function') vkMostrarRelatorio(); }, 0);
-        vkRecente(caminho);
+        vkRecente(caminho); vkMiniaturaGravar(caminho);
         return { pranchetas: VK.doc.pranchetas.length, camadas: VK.doc.camadas.length, objetos: vkTodos().length, relatorio: VK.relatorio };
     });
     vkRegistrar('importar', 'colocar arquivo', async a => {   // traz outro PDF/AI/SVG/PPTX para dentro (como grupo) ou imagem
@@ -53,7 +53,7 @@
         let caminho = a.caminho || (a.como ? null : VK.path);
         if (!caminho) caminho = await api().vk_dialogo('salvar', ['Vetor Kanivete (*.aknv)'], (VK.doc.nome || 'Sem titulo') + '.aknv');
         if (!caminho) return { cancelado: true };
-        const r = await api().vk_salvar(vkClone(VK.doc), caminho);
+        const r = await api().vk_salvar(vkClone(VK.doc), caminho, vkPrevia());
         if (!r || !r.success) throw new Error((r && r.error) || 'não salvou');
         VK.path = r.path; VK.sujo = false; VK.doc.nome = r.nome.replace(/\.aknv$/i, ''); VK._antes = null;
         vkRecente(r.path); vkToast('Salvo: ' + r.nome);
@@ -361,6 +361,16 @@ function vkFechamento(op = {}) {
     if (impressao && d.modoCor === 'rgb') add('aviso', 'modo_rgb', 'Documento em modo RGB', [], 'converter_cmyk');
     const erros = itens.filter(x => x.nivel === 'erro'), avisos = itens.filter(x => x.nivel === 'aviso');
     return { ok: !erros.length, padrao, perfil: d.perfil, tac_max: tacMax, erros, avisos, info: { spots: [...spots], pranchetas: d.pranchetas.length, sangria_mm: vkR(vkMM(b), 2) } };
+}
+// miniatura da 1ª prancheta (Recentes do lobby e nuvem): vai como previa.png no .aknv e, ao abrir, para o cache do lobby
+function vkPrevia() {
+    try {
+        const p = VK.doc && VK.doc.pranchetas && VK.doc.pranchetas[0]; if (!p || !p.w || !p.h) return null;
+        return vkRenderPrancheta(p, 320 / Math.max(p.w, p.h), true).toDataURL('image/jpeg', 0.82);
+    } catch (e) { return null; }
+}
+function vkMiniaturaGravar(c) {
+    setTimeout(() => { const u = vkPrevia(); if (u) vkApi()?.ie_miniatura_gravar?.(c, u).then(() => { if (typeof vkRecentesUi === 'function') vkRecentesUi(); }).catch(() => {}); }, 1500);
 }
 function vkRecente(c) {
     try { const l = JSON.parse(localStorage.getItem('vk-recentes') || '[]').filter(x => x !== c); l.unshift(c); localStorage.setItem('vk-recentes', JSON.stringify(l.slice(0, 10))); } catch (e) { /* sem storage */ }

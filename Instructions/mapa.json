@@ -2095,7 +2095,7 @@
    ]
   },
   "vk_salvar": {
-   "args": "doc, path",
+   "args": "doc, path, previa=None",
    "modulos": [
     "nuvem_projetos",
     "vetor_kanivete"

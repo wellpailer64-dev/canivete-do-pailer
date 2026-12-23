@@ -127,9 +127,10 @@ function sdLobby() {
           <span class="sd-modelo-arte"><i style="font-family:'${t.titulo}'">Aa</i><em></em></span><b>${t.nome}</b><small>${t.titulo} · ${t.texto}</small></button>`).join('')}</div></div>
       ${nome ? `<div class="ie-inicio-abertos"><div class="ie-recentes-tit">Abertos</div><div class="ie-inicio-abertos-lista">
         <button class="ie-btn" data-sdl="continuar">› Continuar: ${sdEsc(nome)}${(SD.doc ? SD.sujo : r && r.sujo) ? ' •' : ''}</button></div></div>` : ''}
-      <div class="ie-recentes kl-lista">${rec.length ? '<div class="ie-recentes-tit">Recentes</div>' + rec.map(p => `<button class="ie-recente" data-sdl="arq:${sdEsc(p)}" title="${sdEsc(p)}">${sdEsc(sdNomeArq(p))}</button>`).join('') : ''}</div>
+      <div class="ie-recentes kl-lista">${rec.length ? '<div class="ie-recentes-tit">Recentes</div>' + `<div class="ie-recentes-grade">${rec.map(p => `<button class="ie-recente" data-sdl="arq:${sdEsc(p)}" title="${sdEsc(p)}"><span class="ie-recente-mini">${typeof ieIco === 'function' ? ieIco('type') : ''}</span><span class="ie-recente-nome">${sdEsc(sdNomeArq(p))}</span></button>`).join('')}</div>` : ''}</div>
     </div>`;
     el.hidden = false; SDU.noLobby = true;
+    klMiniaturas(el.querySelector('.kl-lista'), b => (b.dataset.sdl || '').slice(4));
     if (!el.dataset.ok) {
         el.dataset.ok = '1';
         el.addEventListener('click', async e => {

@@ -1944,6 +1944,10 @@ body:has(#page-home.active) .update-banner .btn-primary { height: 32px; padding:
 .kl #vk-recentes .ie-recente, .kl .kl-lista .ie-recente { height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--bg-0);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .kl .ie-recente:hover { border-color: var(--kl-cor); }
+/* Recentes com miniatura (Vetor, Slider), no padrão do Photo */
+.kl #vk-recentes:has(.ie-recentes-grade), .kl .kl-lista:has(.ie-recentes-grade) { display: block; }
+.kl #vk-recentes .ie-recentes-grade .ie-recente, .kl .kl-lista .ie-recentes-grade .ie-recente { height: auto; padding: 6px; display: flex; white-space: normal; }
+.kl .ie-recentes-grade .ie-recente-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kl .ie-inicio-abertos-lista { justify-content: flex-start; }
 /* Vídeo e Sound: o fundo tingido aparece atrás das seções (já tinham o lobby) */
 .ve-start.kl-com-fundo, .sk-start.kl-com-fundo { background: #0b0a0c !important; }
