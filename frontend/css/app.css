@@ -2016,3 +2016,12 @@ body:has(#page-home.active) .update-banner { backdrop-filter: none; background: 
 .hc-item { display: block; width: 100%; text-align: left; padding: 7px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .hc-item:hover { background: rgba(255,255,255,.07); }
 .hc-aviso { position: absolute; top: 40px; right: 0; max-width: 320px; padding: 6px 10px; border-radius: 8px; background: rgba(120,30,30,.9); color: #fff; font-size: 12px; }
+
+/* Ícone de nuvem nos apps com projetos no Drive (home-conta.js: hcNuvemIcones) */
+.hc-nuvem { display: inline-flex; width: 14px; height: 14px; margin-left: 6px; flex: 0 0 auto; color: var(--text-2); opacity: .45; vertical-align: -2px; }
+.hc-nuvem svg { width: 100%; height: 100%; }
+.hc-nuvem.on { color: var(--primary); opacity: 1; }
+.menu-item .hc-nuvem { margin-left: auto; }
+body.nav-mini .menu-item .hc-nuvem, body.nav-auto:not(.nav-peek) .menu-item .hc-nuvem { display: none; }
+.hb-chip { position: relative; }
+.hb-chip > .hc-nuvem { position: absolute; top: 5px; right: 6px; width: 12px; height: 12px; margin: 0; }

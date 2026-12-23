@@ -41,6 +41,7 @@ async function hcAtualizar(forcar) {
         const st = await api.nuvem_status();
         const p = st.conectado ? await api.nuvem_perfil(!!forcar) : { conectado: false };
         hcDesenhar(p, st);
+        hcNuvemIcones(!!st.conectado);
         clearTimeout(HC.timer);
         HC.timer = setTimeout(() => hcAtualizar(false), st.entrando ? 1500 : 20000);
     } catch (e) { console.warn('[home-conta]', e); }
@@ -64,6 +65,24 @@ document.addEventListener('click', async ev => {
         HC.menu = false; await api.nuvem_sair(); hcAtualizar(false);
     }
 });
+
+// Ícone de nuvem nos apps que sincronizam com o Drive (Photo, Vetor, Slider): menu lateral e chips do Início.
+// Aceso (cor de destaque) com a conta conectada; apagado quando deslogado.
+const HC_NUVEM_APPS = ['editor-imagem', 'vetor-kanivete', 'slider-kanivete'];
+const HC_NUVEM_CHIPS = ['pk', 'vk', 'sd'];
+const HC_NUVEM_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H7a5 5 0 1 1 1.1-9.88A6 6 0 0 1 19.5 11 4 4 0 0 1 17.5 19z"/></svg>';
+function hcNuvemIcones(conectado) {
+    const alvos = [...HC_NUVEM_APPS.map(t => document.querySelector(`.menu-item[data-tool="${t}"]`)),
+                   ...HC_NUVEM_CHIPS.map(id => document.querySelector(`.hb-chip.hb-${id}`))];
+    const titulo = conectado ? 'Projetos na nuvem: salvar sobe para o seu Google Drive' : 'Projetos na nuvem: entre com o Google no Início para sincronizar';
+    alvos.forEach(el => {
+        if (!el) return;
+        let i = el.querySelector(':scope > .hc-nuvem');
+        if (!i) { i = document.createElement('span'); i.className = 'hc-nuvem'; i.innerHTML = HC_NUVEM_SVG; el.appendChild(i); }
+        i.classList.toggle('on', conectado);
+        i.title = titulo;
+    });
+}
 
 window.addEventListener('pywebviewready', () => hcAtualizar(false));
 if (hcApi()) hcAtualizar(false);
