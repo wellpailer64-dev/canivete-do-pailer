@@ -709,6 +709,34 @@ function sdLimparHtml(h) {
     });
     return d.innerHTML.replace(/(<br>)+$/, '');
 }
+// caixa justa: encolhe a caixa do texto até o fim das letras (sem refazer a quebra de linha) e a altura ao conteúdo
+function sdCaixasJustas(s, ids) {
+    const box = document.createElement('div');
+    Object.assign(box.style, { position: 'fixed', left: '-30000px', top: '0', width: SD.doc.largura + 'px', height: SD.doc.altura + 'px', overflow: 'hidden' });
+    const el = sdMontarSlide(s, 'foto'); box.appendChild(el); document.body.appendChild(box);
+    const out = {};
+    for (const c of s.camadas) {
+        if (c.tipo !== 'texto' || c.fundo || +c.rot || c.alin === 'just' || (ids && !ids.includes(c.id))) continue;
+        const ce = el.querySelector(`[data-id="${c.id}"]`), t = ce && ce.querySelector('.sd-txt'); if (!t || !sdTextoPuro(c).trim()) continue;
+        const r = document.createRange(); r.selectNodeContents(t);
+        const rs = [...r.getClientRects()].filter(q => q.width > 0.5); if (!rs.length) continue;
+        const b = ce.getBoundingClientRect(), pad = +c.pad || 0;
+        const l = Math.min(...rs.map(q => q.left)) - b.left, d = Math.max(...rs.map(q => q.right)) - b.left;
+        const w = Math.ceil(d - l + 2 * pad + 4), h = Math.ceil(t.scrollHeight + 2 * pad);
+        const n = {};
+        if (w < c.w - 2) { n.w = w; n.x = Math.round(c.x + l - pad - 2); }
+        if (Math.abs(h - c.h) > 1 && (c.valin || 'topo') === 'topo') n.h = h;
+        if (Object.keys(n).length) out[c.id] = n;
+    }
+    box.remove(); return out;
+}
+function sdAjustarCaixas(todos) {   // todos = todos os slides; senão só a seleção (ou o slide atual)
+    const alvo = todos ? SD.doc.slides : [sdSlide()], mud = [];
+    for (const s of alvo) { const ids = todos || !SD.sel.length ? null : SD.sel; const m = sdCaixasJustas(s, ids); for (const id in m) mud.push([s, id, m[id]]); }
+    if (!mud.length) return 0;
+    sdHist(); for (const [s, id, n] of mud) Object.assign(sdCamada(id, s), n);
+    sdRenderMesa(); sdAvisar('doc'); return mud.length;
+}
 function sdFimEdicao() {
     const id = SDU.editando; if (!id) return;
     SDU.editando = null;
@@ -719,6 +747,7 @@ function sdFimEdicao() {
     getSelection().removeAllRanges();
     const props = {}; if (h !== (c.html || '')) props.html = h; if (alt > c.h + 1) props.h = alt;
     if (Object.keys(props).length) sdUi('editar', { ids: [id], ...props }); else { m.el.remove(); SDU.mapa.delete(id); sdRenderMesa(); }   // remove o elemento velho: senão fica um texto fantasma por cima
+    const j = sdCaixasJustas(sdSlide(), [id])[id]; if (j) sdUi('editar', { ids: [id], ...j });
     sdBarraFmt();
 }
 // barra de formatação do texto: com o texto em edição, vale para o trecho selecionado; senão, para a camada inteira
