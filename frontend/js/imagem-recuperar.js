@@ -265,10 +265,11 @@ document.addEventListener('keydown', ev => {
 // ─────────────────────────── registro e barra de opções ───────────────────────────
 // Alt + botão direito arrastando para os lados: tamanho do pincel (como no Photoshop)
 function ieRecAltTam(f, tipo) {
-    f.rightDown = (p, ev) => { IE._pincelAjuste = ev.altKey ? { x0: ev.clientX, tam0: IE.op[tipo].tam, p0: IE.mouse || p } : null; };
+    f.rightDown = (p, ev) => { IE._pincelAjuste = ev.altKey ? { x0: ev.clientX, tam0: IE.op[tipo].tam, y0: ev.clientY, dur0: IE.op[tipo].dureza, p0: IE.mouse || p } : null; };
     f.rightMove = (p, ev) => {
         const a = IE._pincelAjuste; if (!a) return;
         IE.mouse = a.p0;
+        if (a.dur0 != null) a.dur = IE.op[tipo].dureza = Math.round(ieClamp(a.dur0 + (a.y0 - ev.clientY) / 2, 0, 100));
         IE.op[tipo].tam = Math.round(ieClamp(a.tam0 + (ev.clientX - a.x0) / (IE.doc?.zoom || 1), 1, 1000));
         ieOpcoesRender?.(); ieDesenharSobre();
     };

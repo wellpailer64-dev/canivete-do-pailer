@@ -348,6 +348,8 @@ function ieMenuContextoItens(ev, itens) {
     // nunca vaza da janela: abre para cima/esquerda quando falta espaço; alto demais ganha rolagem
     const vw = window.innerWidth, vh = window.innerHeight, m = 6;
     pop.style.maxHeight = (vh - 2 * m) + 'px'; pop.style.overflowY = 'auto';
+    // o #ie-pop é compartilhado (barra de menus, ferramentas...): a rolagem vale só enquanto este menu está aberto, senão corta os submenus dos outros
+    if (!pop._limpaRolagem) { pop._limpaRolagem = new MutationObserver(() => { if (pop.hidden) { pop.style.maxHeight = ''; pop.style.overflowY = ''; } }); pop._limpaRolagem.observe(pop, { attributes: true, attributeFilter: ['hidden'] }); }
     pop.style.left = '0px'; pop.style.top = '0px';
     const pw = pop.offsetWidth, ph = pop.offsetHeight;
     let cx = ev.clientX, cy = ev.clientY;

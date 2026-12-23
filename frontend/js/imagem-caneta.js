@@ -123,7 +123,9 @@ const IE_DEM_OPS = { somar: 'source-over', subtrair: 'destination-out', inter: '
 function ieFormaRender(L, doc = IE.doc) {
     const R0 = ieRCamada(L);
     const subs = (L.vet.subs || []).filter(s => s.pts.length > 1);
-    const b = subs.length ? ieRInter(ieDemCaixa(subs), ieRDoc(doc)) : null;
+    // a parte fora da tela também é desenhada (some só na exibição/exportação); sem isso, puxar a forma de volta mostrava o pedaço apagado
+    let b = subs.length ? ieDemCaixa(subs) : null;
+    if (b && (b.w > 16000 || b.h > 16000 || b.w * b.h > 120e6)) { const m = Math.max(0, Math.round(Math.max(doc.w, doc.h))); b = ieRInter(b, { x: -m, y: -m, w: doc.w + 2 * m, h: doc.h + 2 * m }); }   // forma gigante: limita a margem
     if (!b) { L.c = null; ieInvalidar(L); ieCamadaMudou(L, R0); return; }
     const n = ieCanvas(b.w, b.h), x = ieCtx(n);
     x.translate(-b.x, -b.y);

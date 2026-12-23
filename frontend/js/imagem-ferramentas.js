@@ -288,6 +288,15 @@ function ieCursorPincel(ctx, doc, tam) {
     const r = Math.max(0.5, tam / 2 * doc.zoom);
     const s = ieDocTela(IE.mouse.x, IE.mouse.y, doc);
     ctx.save();
+    const aj = IE._pincelAjuste;
+    if (aj && aj.dur != null) {   // durante o ajuste: bolinha suave mostra a dureza (miolo cheio até a dureza, depois esmaece)
+        const h = ieClamp(aj.dur, 0, 100) / 100, g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r);
+        g.addColorStop(0, 'rgba(80,170,255,.38)');
+        g.addColorStop(Math.min(h, 0.995), 'rgba(80,170,255,.38)');
+        g.addColorStop(1, 'rgba(80,170,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.lineWidth = 1;
     ctx.strokeStyle = 'rgba(0,0,0,.7)';
     ctx.beginPath(); ctx.arc(s.x, s.y, r + 0.5, 0, Math.PI * 2); ctx.stroke();
@@ -1011,7 +1020,7 @@ const iePintor = (tipo, nome, tecla, icone) => ({
     rightDown(p, ev) {
         IE._pincelAjuste = null;
         if (ev.altKey) {
-            IE._pincelAjuste = { x0: ev.clientX, tam0: IE.op[tipo].tam, p0: IE.mouse || p };
+            IE._pincelAjuste = { x0: ev.clientX, tam0: IE.op[tipo].tam, y0: ev.clientY, dur0: IE.op[tipo].dureza, p0: IE.mouse || p };
             return;
         }
         if (typeof iePincelPopup === 'function') iePincelPopup(ev);
@@ -1021,6 +1030,7 @@ const iePintor = (tipo, nome, tecla, icone) => ({
         if (!a) return;
         IE.mouse = a.p0;
         IE.op[tipo].tam = Math.round(ieClamp(a.tam0 + (ev.clientX - a.x0) / (IE.doc?.zoom || 1), 1, 2500));
+        if (a.dur0 != null) a.dur = IE.op[tipo].dureza = Math.round(ieClamp(a.dur0 + (a.y0 - ev.clientY) / 2, 0, 100));   // para cima = mais duro; para baixo = macio
         ieOpcoesRender?.();
         ieDesenharSobre();
     },

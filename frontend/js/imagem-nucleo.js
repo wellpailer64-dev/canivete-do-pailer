@@ -1737,6 +1737,14 @@ function ieInstalarVista() {
         if (IE.ponteiro && IE.ponteiro.id === ev.pointerId) {
             const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [ev];
             const acao = IE.ponteiro.direito && IE.ponteiro.f?.rightMove ? IE.ponteiro.f.rightMove : IE.ponteiro.f?.move;
+            // Espaço segurado enquanto cria forma/letreiro: o arrasto reposiciona a forma inteira (como no Photoshop)
+            const ar = IE.arr, ult = IE.ponteiro.ult;
+            if (IE.espaco && !IE.ponteiro.direito && ult && ar && ar.p0 && !ar.moverSel && ar.op === 'nova' && ar.r && IE.ponteiro.f?.move) {
+                if (ar._fx == null) { ar._fx = ar.p0.x; ar._fy = ar.p0.y; }
+                ar._fx += p.x - ult.x; ar._fy += p.y - ult.y;
+                ar.p0 = { x: Math.round(ar._fx), y: Math.round(ar._fy) };
+            }
+            IE.ponteiro.ult = { x: p.x, y: p.y };
             try { for (const e of (evs.length ? evs : [ev])) acao?.call(IE.ponteiro.f, ieAjustarPt(ieTelaDoc(e), IE.ponteiro.f), e, doc); } catch (e) { console.error('[editor de imagem]', e); }
         } else ieFerrAtual()?.hover?.(p, ev, doc);
         ieCursor(ev);
