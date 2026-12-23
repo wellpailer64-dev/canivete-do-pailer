@@ -4070,6 +4070,10 @@ class ApiBridge:
         except n.FalhaNuvem as e:
             return {**n.status(), "erro": True, "mensagem": str(e)}
 
+    def nuvem_perfil(self, forcar=False):
+        from Functions import nuvem_projetos as n
+        return n.perfil(bool(forcar))
+
     def nuvem_cancelar(self):
         from Functions import nuvem_projetos as n
         return n.cancelar_login()

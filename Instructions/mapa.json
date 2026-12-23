@@ -927,6 +927,7 @@
   "pasta_render",
   "nuvem_status",
   "nuvem_entrar",
+  "nuvem_perfil",
   "nuvem_cancelar",
   "nuvem_sair",
   "nuvem_listar",
@@ -1574,6 +1575,12 @@
   },
   "nuvem_entrar": {
    "args": "",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_perfil": {
+   "args": "forcar=False",
    "modulos": [
     "nuvem_projetos as n"
    ]

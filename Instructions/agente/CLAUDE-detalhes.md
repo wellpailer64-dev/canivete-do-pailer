@@ -671,3 +671,4 @@ API: `VEPIN_API.pino(ref,x,y) / mover(ref,j,x,y) / apagar / loop / lista`.
 
 ## Projetos na nuvem (login Google + Drive) — Functions/nuvem_projetos.py
 Photo › Arquivo › Projetos na nuvem... (`frontend/js/imagem-nuvem.js`). Login próprio (escopo `drive.file`), fila de envio ao salvar .iknv, conferência ao abrir, conflito vira cópia, cliente por grupos de Amostras/caminho. Drive: `KANIVETE Uploads/Photo Kanivete/<cliente>/<AAAA-MM Mês>`. CLI: `py -3.13 -m Functions.nuvem_projetos status|listar|enviar ARQ|baixar ID|cliente ARQ`. Teste: `D:/Kanivete/Testes/scripts/nuvem_teste.py` (APPDATA de teste já logado). Detalhes e pendências: KaniCode/docs/AUTONOMIA_NOTEBOOK.md.
+Conta na Home (canto direito de cima): `frontend/js/home-conta.js` + `perfil()` (nome/foto via Drive `about.user`, cache 1 dia em `%APPDATA%/CaniveteDoPailer/nuvem/perfil.json`); deslogado mostra "Entrar com Google".

@@ -316,6 +316,47 @@ def _jwt_email(idt):
     return json.loads(base64.urlsafe_b64decode(meio)).get("email", "")
 
 
+def perfil(forcar=False):
+    """Nome, e-mail e foto da conta Google logada (para o canto da Home). Vem do Drive (about.user), que já está
+    no escopo drive.file: sem pedir permissão nova. Guardado por um dia; sem internet devolve o último."""
+    conta = _conta()
+    if not conta or not conta.get("refresh_token"):
+        return {"conectado": False}
+    p = _ler("perfil.json", {})
+    foto = _arq("foto.jpg")
+    if forcar or p.get("conta") != conta.get("email") or time.time() - p.get("quando", 0) > 86400:
+        try:
+            r, _ = _http(API + "about?fields=user(displayName,emailAddress,photoLink)", token=_token(), timeout=8)
+            u = r.get("user") or {}
+            p = {"conta": conta.get("email"), "quando": time.time(), "nome": u.get("displayName", ""),
+                 "email": u.get("emailAddress") or conta.get("email", "")}
+            link = u.get("photoLink") or ""
+            if link:
+                link = re.sub(r"=s\d+(-c)?$", "", link) + "=s160-c"
+                try:
+                    with urllib.request.urlopen(link, timeout=8) as f:
+                        dados = f.read(2_000_000)
+                    with open(foto, "wb") as f:
+                        f.write(dados)
+                except OSError:
+                    pass
+            elif os.path.exists(foto):
+                os.remove(foto)
+            _gravar("perfil.json", p)
+        except (FalhaNuvem, OSError):
+            pass
+    img = ""
+    try:
+        with open(foto, "rb") as f:
+            dados = f.read()
+        tipo = "png" if dados[:4] == b"\x89PNG" else "webp" if dados[8:12] == b"WEBP" else "jpeg"
+        img = f"data:image/{tipo};base64," + base64.b64encode(dados).decode()
+    except OSError:
+        pass
+    email = p.get("email") or conta.get("email", "")
+    return {"conectado": True, "email": email, "nome": p.get("nome") or email.split("@")[0], "foto": img}
+
+
 def sair():
     """Desconecta: revoga no Google (se der) e apaga o login local. Projetos locais e na nuvem ficam intactos."""
     conta = _conta()
@@ -324,7 +365,7 @@ def sair():
             _http(REVOKE_URL, {"token": conta["refresh_token"]}, timeout=10)
         except FalhaNuvem:
             pass
-    for nome in ("conta.bin", "pastas.json"):
+    for nome in ("conta.bin", "pastas.json", "perfil.json", "foto.jpg"):
         try:
             os.remove(_arq(nome))
         except OSError:

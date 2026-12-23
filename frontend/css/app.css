@@ -1714,7 +1714,7 @@ html.runapp #splash-overlay::after { content: "Runapp"; position: absolute; bott
 
 /* ── home: as 3 ferramentas principais fixas no topo; imagem de fundo e, embaixo à esquerda, o mini logo na cor dela ── */
 .home-destaque { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 6px 0 18px; }
-.hd-card { position: relative; display: block; aspect-ratio: 16 / 9; padding: 0; border: 1px solid var(--border, rgba(255,255,255,.08)); border-radius: 14px;
+.hd-card { position: relative; display: block; aspect-ratio: 16 / 9; padding: 0; border: 1px solid var(--border-color, rgba(255,255,255,.08)); border-radius: 14px;
     overflow: hidden; background: #0d0a08; cursor: pointer; text-align: left; color: #fff; isolation: isolate;
     transition: transform .25s var(--ease, ease), border-color .25s, box-shadow .25s; }
 .hd-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; transition: transform .6s var(--ease, ease); }
@@ -1995,3 +1995,24 @@ body:has(#page-home.active) .update-banner { backdrop-filter: none; background: 
     border: 2px solid var(--kv-cor); animation: kv-anel .5s ease-out 1; }
 @keyframes kv-anel { from { transform: scale(.4); opacity: 1; } to { transform: scale(2.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .kv-cursor.clicando::after { animation: none; } }
+
+/* Início: conta Google no canto direito de cima (home-conta.js) */
+.home-conta { display: flex; justify-content: flex-end; position: relative; z-index: 5; margin: 2px 0 6px; min-height: 34px; }
+.hc-btn { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 4px; border-radius: 17px; border: 1px solid var(--border-color, rgba(255,255,255,.1));
+    background: rgba(20,20,22,.55); backdrop-filter: blur(8px); color: var(--text, #eee); font: inherit; font-size: 13px; cursor: pointer; transition: background .15s, border-color .15s; }
+.hc-btn:hover { background: rgba(40,40,44,.75); border-color: var(--primary); }
+.hc-entrar { padding: 0 14px; }
+.hc-foto, .hc-foto-g { border-radius: 50%; object-fit: cover; flex: none; }
+.hc-foto { width: 26px; height: 26px; }
+.hc-foto-g { width: 40px; height: 40px; }
+.hc-ini { display: inline-flex; align-items: center; justify-content: center; background: var(--primary); color: #fff; font-weight: 600; font-size: 11px; }
+.hc-foto-g.hc-ini { font-size: 15px; }
+.hc-nome { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-menu { position: absolute; top: 40px; right: 0; min-width: 240px; padding: 8px; border-radius: 10px; border: 1px solid var(--border-color, rgba(255,255,255,.1));
+    background: var(--bg-1, #1b1b1e); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.hc-menu-topo { display: flex; align-items: center; gap: 10px; padding: 6px 6px 10px; border-bottom: 1px solid var(--border-color, rgba(255,255,255,.08)); margin-bottom: 6px; }
+.hc-menu-topo b { display: block; font-size: 13px; }
+.hc-menu-topo small { display: block; color: var(--text-2, #999); font-size: 12px; }
+.hc-item { display: block; width: 100%; text-align: left; padding: 7px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.hc-item:hover { background: rgba(255,255,255,.07); }
+.hc-aviso { position: absolute; top: 40px; right: 0; max-width: 320px; padding: 6px 10px; border-radius: 8px; background: rgba(120,30,30,.9); color: #fff; font-size: 12px; }
