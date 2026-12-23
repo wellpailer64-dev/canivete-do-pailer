@@ -963,6 +963,7 @@ async function sdRemoverFundo() {
             SDU.rf.t = pre + 'Recortando o assunto (IA)...'; pinta();
             const g = await api.sd_remover_fundo(c.src);   // tudo no Python: o navegador não deixa ler os pixels da foto (origem cruzada)
             if (!g || !g.path) throw new Error((g && g.error) || 'Não consegui recortar');
+            await sdUrl(g.path);   // registra a URL antes de redesenhar (sem isso o <img> ficava vazio)
             novos.push([c.id, g.path]);
         }
         SDU.rf.p = 100; SDU.rf.t = 'Pronto'; pinta();
