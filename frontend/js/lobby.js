@@ -48,7 +48,7 @@ function klPadrao(el, o) {
     const topo = raiz.querySelector(':scope > .ie-top');
     el.style.setProperty('--kl-top', ((topo && topo.offsetHeight) || 40) + 'px');
     const recentes = box.querySelector('.ie-recentes');
-    [...box.children].forEach(c => { if (c !== recentes && !c.matches('.vk-rapido, .ie-inicio-abertos')) c.remove(); });
+    [...box.children].forEach(c => { if (c !== recentes && !c.matches('.vk-rapido, .ie-inicio-abertos, .nl-sec')) c.remove(); });
     box.classList.add('kl-inner');
     const hero = document.createElement('div'); hero.className = 'kl-hero';
     hero.innerHTML = `<img class="kl-hero-bg" src="${o.img}" alt="" aria-hidden="true" onload="this.classList.add('pronto')">
