@@ -89,6 +89,30 @@ function ieBcModerno(br, ct) {
     return l;
 }
 
+// Matiz/Saturação (Ctrl+U) com Brilho/Contraste/Exposição; faixas coloridas como no Photoshop (acompanham o Matiz)
+function ieMatizAj(v) {
+    const ex = { br: v.br || 0, ct: v.ct || 0, exp: v.exp || 0 };
+    return v.colorir ? { t: 'huesaturation', colorir: true, col: [((v.h % 360) + 360) % 360, Math.max(0, v.s) || 25, v.l], ...ex } : { t: 'huesaturation', h: v.h, s: v.s, l: v.l, ...ex };
+}
+const IE_GRAD_MATIZ = {
+    h: () => `linear-gradient(90deg, ${[0, 1, 2, 3, 4, 5, 6].map(i => `hsl(${(180 + i * 60) % 360} 100% 50%)`).join(',')})`,
+    s: v => { const H = ((v.h || 0) % 360 + 360) % 360; return `linear-gradient(90deg, hsl(${H} 0% 50%), hsl(${H} 100% 50%))`; },
+    l: v => { const H = ((v.h || 0) % 360 + 360) % 360; return `linear-gradient(90deg, #000, hsl(${H} 100% 50%), #fff)`; },
+    br: () => 'linear-gradient(90deg, #000, #fff)',
+    ct: () => 'linear-gradient(90deg, #777, #777 0, #000 0, #fff)',
+    exp: () => 'linear-gradient(90deg, #000, #fff)',
+};
+IE_GRAD_MATIZ.ct = () => 'linear-gradient(90deg, #808080, #000 50%, #fff)';
+const IE_CAMPOS_MATIZ = [
+    { id: 'h', rotulo: 'Matiz', min: -180, max: 180, valor: 0, grad: IE_GRAD_MATIZ.h },
+    { id: 's', rotulo: 'Saturação', min: -100, max: 100, valor: 0, grad: IE_GRAD_MATIZ.s },
+    { id: 'l', rotulo: 'Luminosidade', min: -100, max: 100, valor: 0, grad: IE_GRAD_MATIZ.l },
+    { id: 'br', rotulo: 'Brilho', min: -150, max: 150, valor: 0, grad: IE_GRAD_MATIZ.br },
+    { id: 'ct', rotulo: 'Contraste', min: -50, max: 100, valor: 0, grad: IE_GRAD_MATIZ.ct },
+    { id: 'exp', rotulo: 'Exposição', min: -5, max: 5, passo: 0.01, valor: 0, grad: IE_GRAD_MATIZ.exp },
+    { id: 'colorir', rotulo: 'Colorir', tipo: 'check', valor: false },
+];
+
 function ieAjustar(d, a) {
     if (!a) return;
     switch (a.t) {
@@ -138,7 +162,10 @@ function ieAjustar(d, a) {
             }
             return;
         }
-        case 'huesaturation': return ieMatizSat(d, a);
+        case 'huesaturation':
+            if (a.exp) ieAjustar(d, { t: 'exposure', exp: a.exp });
+            if (a.br || a.ct) ieAjustar(d, { t: 'brightnesscontrast', br: a.br || 0, ct: a.ct || 0 });
+            return ieMatizSat(d, a);
         case 'vibrance': {
             // ajustado contra o achatado do Photoshop (portfólio): saturação pela metade, vibratilidade fraca
             const vib = (a.vib || 0) / 100, sat = (a.sat || 0) / 100;
@@ -245,6 +272,42 @@ function ieAjustar(d, a) {
     }
 }
 
+// caminho quente do Matiz/Saturação (sem faixas): mesma conta do laço genérico, sem alocar arrays por pixel (~10x mais rápido
+// que ieRgbHsl/ieHslRgb; o arrastar do slider em foto grande travava 500 ms por quadro)
+function _ieH2C(p, q, t) {
+    if (t < 0) t += 1; else if (t >= 1) t -= 1;
+    return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p;
+}
+function ieMatizSatRapido(d, a, H, S, Lx) {
+    const colorir = !!a.colorir, c = a.col || [0, 25, 0];
+    const cH = (((c[0] % 360) + 360) % 360) / 360, cS = Math.min(1, Math.max(0, c[1] / 100)), cL = (c[2] || 0) / 100;
+    const hS = (((H % 360) + 360) % 360) / 360;
+    const kS = S, kL = Lx;
+    if (!colorir && !H && !S && !Lx) return;
+    for (let i = 0, n = d.length; i < n; i += 4) {
+        if (!d[i + 3]) continue;
+        const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+        const mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        let l = (mx + mn) / 2, s = 0, h = 0;
+        if (mx !== mn) {
+            const dd = mx - mn;
+            s = l > 0.5 ? dd / (2 - mx - mn) : dd / (mx + mn);
+            h = (mx === r ? (g - b) / dd + (g < b ? 6 : 0) : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4) / 6;
+        }
+        if (colorir) { h = cH; s = cS; l = cL >= 0 ? l + (1 - l) * cL : l * (1 + cL); }
+        else {
+            h += hS; if (h >= 1) h -= 1;
+            s = kS >= 0 ? s + (1 - s) * kS * s : s * (1 + kS);
+            l = kL >= 0 ? l + (1 - l) * kL : l * (1 + kL);
+        }
+        if (s < 0) s = 0; else if (s > 1) s = 1;
+        if (l < 0) l = 0; else if (l > 1) l = 1;
+        if (!s) { d[i] = d[i + 1] = d[i + 2] = l * 255; continue; }
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+        d[i] = _ieH2C(p, q, h + 1 / 3) * 255; d[i + 1] = _ieH2C(p, q, h) * 255; d[i + 2] = _ieH2C(p, q, h - 1 / 3) * 255;
+    }
+}
+
 function ieMatizSat(d, a) {
     const H = a.h || 0, S = (a.s || 0) / 100, Lx = (a.l || 0) / 100;
     const faixas = (a.faixas || []).filter(f => f.v && (f.v[0] || f.v[1] || f.v[2]));
@@ -260,6 +323,7 @@ function ieMatizSat(d, a) {
     };
     const ajSat = (s, k) => (k >= 0 ? s + (1 - s) * k * s : s * (1 + k));
     const ajLum = (l, k) => (k >= 0 ? l + (1 - l) * k : l * (1 + k));
+    if (!faixas.length) return ieMatizSatRapido(d, a, H, S, Lx);
     for (let i = 0; i < d.length; i += 4) {
         if (!d[i + 3]) continue;
         let [h, s, l] = ieRgbHsl(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255);
@@ -345,8 +409,93 @@ function ieProcessarCamada(L, proc, margem = 0, doc = IE.doc) {
     return { c: A, x: o.x, y: o.y };
 }
 
-function iePorPixel(ajuste) {
+// Prévia de Matiz/Saturação na GPU; o OK continua usando os pixels do cálculo original.
+function ieMatizGpu(c, a, cache) {
+    if (a.t !== 'huesaturation' || (a.faixas || []).some(f => f.v && f.v.some(Boolean))) return null;
+    const G = ieMatizGpu.estado || (ieMatizGpu.estado = {});
+    if (G.falhou) return null;
+    try {
+        if (!G.gl) {
+            const cv = document.createElement('canvas');
+            const gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true });
+            if (!gl) throw new Error('WebGL2 indisponível');
+            G.gl = gl; G.cv = cv;
+            const shader = (tipo, fonte) => {
+                const s = gl.createShader(tipo); gl.shaderSource(s, fonte); gl.compileShader(s);
+                if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+                return s;
+            };
+            const p = gl.createProgram(); G.p = p;
+            gl.attachShader(p, shader(gl.VERTEX_SHADER, `#version 300 es
+                in vec2 p; void main(){gl_Position=vec4(p,0,1);}`));
+            gl.attachShader(p, shader(gl.FRAGMENT_SHADER, `#version 300 es
+                precision highp float;
+                uniform sampler2D img, lut;
+                uniform vec3 ajuste, cor;
+                uniform bool colorir;
+                out vec4 saida;
+                float canal(float p,float q,float t){t=fract(t);return t<1./6.?p+(q-p)*6.*t:t<.5?q:t<2./3.?p+(q-p)*(2./3.-t)*6.:p;}
+                float curva(float v){return texelFetch(lut,ivec2(int(floor(v*255.+.5)),0),0).r;}
+                void main(){
+ ivec2 pos=ivec2(gl_FragCoord.xy); pos.y=textureSize(img,0).y-1-pos.y;
+ vec4 px=texelFetch(img,pos,0); if(px.a==0.){saida=px;return;}
+ vec3 rgb=vec3(curva(px.r),curva(px.g),curva(px.b));
+ float mx=max(rgb.r,max(rgb.g,rgb.b)),mn=min(rgb.r,min(rgb.g,rgb.b));
+ float l=(mx+mn)*.5,s=0.,h=0.,d=mx-mn;
+ if(d!=0.){s=l>.5?d/(2.-mx-mn):d/(mx+mn);
+ h=(mx==rgb.r?(rgb.g-rgb.b)/d+(rgb.g<rgb.b?6.:0.):mx==rgb.g?(rgb.b-rgb.r)/d+2.:(rgb.r-rgb.g)/d+4.)/6.;}
+ if(colorir){h=cor.x;s=cor.y;l=cor.z>=0.?l+(1.-l)*cor.z:l*(1.+cor.z);}
+ else {h=fract(h+ajuste.x);s=ajuste.y>=0.?s+(1.-s)*ajuste.y*s:s*(1.+ajuste.y);l=ajuste.z>=0.?l+(1.-l)*ajuste.z:l*(1.+ajuste.z);}
+ s=clamp(s,0.,1.);l=clamp(l,0.,1.);
+ float q=l<.5?l*(1.+s):l+s-l*s,p=2.*l-q;
+ vec3 res=s==0.?vec3(l):vec3(canal(p,q,h+1./3.),canal(p,q,h),canal(p,q,h-1./3.));
+ saida=vec4(floor(clamp(res,0.,1.)*255.+.5)/255.,px.a);
+                }`));
+            gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+            gl.useProgram(p);
+            const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
+            const loc = gl.getAttribLocation(p, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+            G.texturas = [0, 1].map(i => {
+                gl.activeTexture(gl.TEXTURE0 + i); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t;
+            });
+            gl.uniform1i(gl.getUniformLocation(p, 'img'), 0); gl.uniform1i(gl.getUniformLocation(p, 'lut'), 1);
+            cv.addEventListener('webglcontextlost', () => { G.falhou = true; });
+        }
+        const gl = G.gl;
+        if (gl.isContextLost()) throw new Error('contexto perdido');
+        if (Math.max(c.width, c.height) > Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))) return null;
+        if (G.cv.width !== c.width || G.cv.height !== c.height) { G.cv.width = c.width; G.cv.height = c.height; }
+        gl.viewport(0, 0, c.width, c.height); gl.useProgram(G.p);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.texturas[0]);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        if (!cache || G.cache !== cache || G.fonte !== c) {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+            G.cache = cache; G.fonte = cache ? c : null;
+        }
+        // Exposição e Brilho/Contraste são curvas de 256 entradas, na mesma ordem e arredondamento do JS.
+        const lut = new Uint8Array(256 * 4);
+        for (let i = 0; i < 256; i++) { lut[i * 4] = lut[i * 4 + 1] = lut[i * 4 + 2] = i; lut[i * 4 + 3] = 255; }
+        if (a.exp) ieAjustar(lut, { t: 'exposure', exp: a.exp });
+        if (a.br || a.ct) ieAjustar(lut, { t: 'brightnesscontrast', br: a.br || 0, ct: a.ct || 0 });
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, G.texturas[1]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lut);
+        gl.uniform3f(gl.getUniformLocation(G.p, 'ajuste'), (((a.h || 0) % 360) + 360) % 360 / 360, (a.s || 0) / 100, (a.l || 0) / 100);
+        const cor = a.col || [0,25,0];
+        gl.uniform3f(gl.getUniformLocation(G.p, 'cor'), ((cor[0] % 360) + 360) % 360 / 360, ieClamp(cor[1] / 100, 0, 1), (cor[2] || 0) / 100);
+        gl.uniform1i(gl.getUniformLocation(G.p, 'colorir'), !!a.colorir);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('falha ao desenhar');
+        const n = ieCanvas(c.width, c.height); ieCtx(n).drawImage(G.cv, 0, 0); return n;
+    } catch (e) { G.falhou = true; console.warn('Matiz/Saturação: prévia em JS', e); return null; }
+}
+
+function iePorPixel(ajuste, previa = false, cache) {
     return c => {
+        const gpu = previa && ieMatizGpu(c, ajuste, cache);
+        if (gpu) return gpu;
         const n = ieClonar(c), x = ieCtx(n);
         const img = x.getImageData(0, 0, n.width, n.height);
         ieAjustar(img.data, ajuste);
@@ -398,14 +547,14 @@ function ieIntDef(cmd) {
     if (def) IE._intDefs[cmd] = def;
     return def;
 }
-function ieIntPlano(L, tf = L.tf, lista = L.filtrosInt) {
+function ieIntPlano(L, tf = L.tf, lista = L.filtrosInt, previa = false) {
     let o = ieTransformarPlano({ c: L.c0.c, x: L.c0.x, y: L.c0.y }, tf || IE_ID) || { c: L.c0.c, x: L.c0.x, y: L.c0.y };
     if (L.filtrosOff) return o;
     const sem = { w: IE.doc.w, h: IE.doc.h, sel: null };   // filtro inteligente vale na camada toda
     for (const f of lista || []) {
         const def = f.on && ieIntDef(f.cmd);
         if (!def) continue;
-        const p = def.proc ? def.proc(f.vals) : iePorPixel(def.ajuste(f.vals));
+        const p = def.proc ? def.proc(f.vals) : iePorPixel(def.ajuste(f.vals), previa && def.tempoReal);
         o = ieProcessarCamada(o, p, def.margem ? def.margem(f.vals) : 0, sem) || o;
     }
     return o;
@@ -426,7 +575,7 @@ async function ieIntFiltro(L, def, cmd, idx = -1) {
         vals = await def.janela(ieComMargem(antes, def.margem ? def.margem({}) : 0, { w: IE.doc.w, h: IE.doc.h }), atual && atual.vals);
         if (!vals) return;
     } else if (campos.length) {
-        vals = await ieDialogo({ titulo: def.titulo, campos, largura: def.largura, lado: def.lado, previa: v => { L._tfPrev = ieIntPlano(L, L.tf, lista(v)); ieCamadaMudou(L, Rantes); } });
+        vals = await ieDialogo({ titulo: def.titulo, campos, largura: def.largura, lado: def.lado, tempoReal: def.tempoReal, previa: v => { L._tfPrev = v ? ieIntPlano(L, L.tf, lista(v), true) : null; ieCamadaMudou(L, Rantes); } });
         L._tfPrev = null;
         if (!vals) { ieCamadaMudou(L, Rantes); return; }
     }
@@ -443,23 +592,27 @@ async function ieIntFiltro(L, def, cmd, idx = -1) {
 // aplica um processamento destrutivo na camada ativa, com diálogo e prévia (objeto inteligente: filtro inteligente)
 async function ieAplicarComDialogo(def) {
     if (IE._capturar) { IE._capturado = def; return; }   // ieIntDef: só quer a definição
-    const { titulo, campos, ajuste, proc, margem, largura, lado } = def;
+    const { titulo, campos, ajuste, proc, margem, largura, lado, tempoReal, livre } = def;
     const doc = IE.doc, L = ieAtiva(doc);
     if (!doc) return;
     if (doc.mascaraAlvo && L && L.m) { ieToast(ieT('Ajustes valem para os pixels: clique na miniatura da camada')); return; }
     if (L && L.tipo === 'inteligente' && L.c0 && IE._cmdAtual) return ieIntFiltro(L, def, IE._cmdAtual);
     if (!(await iePodePintar(L, 'aplicar o ajuste'))) return;
     if (!L.c) { ieToast(ieT('A camada está vazia')); return; }
-    const fazer = vals => {
-        const p = proc ? proc(vals) : iePorPixel(ajuste(vals));
+    const cachePrevia = {};   // a fonte s? ? imut?vel enquanto este di?logo est? aberto
+    const fazer = (vals, previa = false) => {
+        const p = proc ? proc(vals) : iePorPixel(ajuste(vals), previa && tempoReal, cachePrevia);
         return ieProcessarCamada(L, p, margem ? margem(vals) : 0, doc);
     };
     const Rantes = ieRCamada(L);
     const ok = def.janela ? await def.janela(ieComMargem(L, margem ? margem({}) : 0, doc), null, doc) : !campos || !campos.length ? {} : await ieDialogo({   // sem parâmetros (Média, Faceta...): aplica direto, como no Photoshop
-        titulo, campos, largura, lado,
-        previa: vals => { L._tfPrev = fazer(vals); ieCamadaMudou(L, Rantes); },
+        titulo, campos, largura, lado, tempoReal, livre,
+        previa: vals => { L._tfPrev = vals ? fazer(vals, true) : null; ieCamadaMudou(L, Rantes); },
     });
     const vals = ok;
+    if (ieMatizGpu.estado?.cache === cachePrevia) {
+        ieMatizGpu.estado.cache = null; ieMatizGpu.estado.fonte = null;
+    }
     L._tfPrev = null;
     if (!vals) { ieCamadaMudou(L, Rantes); return; }
     const r = fazer(vals);
@@ -524,12 +677,7 @@ const IE_AJUSTES = {
         campos: [{ id: 'vib', rotulo: 'Vibratilidade', min: -100, max: 100, valor: 0 }, { id: 'sat', rotulo: 'Saturação', min: -100, max: 100, valor: 0 }],
         ajuste: v => ({ t: 'vibrance', vib: v.vib, sat: v.sat }),
     }),
-    matiz: () => ieAplicarComDialogo({
-        titulo: 'Matiz/Saturação',
-        campos: [{ id: 'h', rotulo: 'Matiz', min: -180, max: 180, valor: 0 }, { id: 's', rotulo: 'Saturação', min: -100, max: 100, valor: 0 },
-            { id: 'l', rotulo: 'Luminosidade', min: -100, max: 100, valor: 0 }, { id: 'colorir', rotulo: 'Colorir', tipo: 'check', valor: false }],
-        ajuste: v => (v.colorir ? { t: 'huesaturation', colorir: true, col: [((v.h % 360) + 360) % 360, Math.max(0, v.s) || 25, v.l] } : { t: 'huesaturation', h: v.h, s: v.s, l: v.l }),
-    }),
+    matiz: () => ieAplicarComDialogo({ titulo: 'Matiz/Saturação', campos: IE_CAMPOS_MATIZ, ajuste: ieMatizAj, tempoReal: true, livre: true }),
     equilibrio: () => ieAplicarComDialogo({
         titulo: 'Equilíbrio de cores',
         campos: [{ id: 'tom', rotulo: 'Tons', tipo: 'select', opcoes: [['medios', 'Meios-tons'], ['sombras', 'Sombras'], ['luzes', 'Realces']], valor: 'medios' },

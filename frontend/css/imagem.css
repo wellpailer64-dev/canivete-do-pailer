@@ -799,3 +799,11 @@ body.nav-mini .ie-corpo, .ie-corpo { min-width: 0; }
 .ie-tam-elo { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; padding: 2px; border-radius: 4px; border: 1px solid var(--ie-linha-2); background: transparent; color: var(--text-2); cursor: pointer; }
 .ie-tam-elo.on { color: var(--primary); border-color: var(--primary); }
 .ie-tam-elo svg { width: 16px; height: 16px; }
+
+/* faixas coloridas (Matiz/Saturação, Ctrl+U): trilho em degradê como no Photoshop, bolinha branca */
+.ie-dlg-faixa input[type=range].ie-gr, .ie-ls-faixa input[type=range].ie-gr { -webkit-appearance: none; appearance: none; height: 10px; border-radius: 5px; background: var(--gr); border: 1px solid rgba(255,255,255,.14); outline: none; cursor: pointer; }
+.ie-dlg-faixa input[type=range].ie-gr::-webkit-slider-thumb, .ie-ls-faixa input[type=range].ie-gr::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #1b1b1b; box-shadow: 0 0 0 1px rgba(255,255,255,.55), 0 1px 4px rgba(0,0,0,.6); }
+.ie-dlg-faixa input[type=range].ie-gr:focus-visible { box-shadow: 0 0 0 2px var(--primary-line); }
+
+.ie-modal.livre { background: transparent; pointer-events: none; }
+.ie-modal.livre .ie-dlg { pointer-events: auto; }

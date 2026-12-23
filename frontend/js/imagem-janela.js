@@ -937,7 +937,7 @@ const IE_AJ_CAMADAS = {
     curvas: { nome: 'Curvas', kind: 'curves', campos: [['curva', 'Curva', 'curva', [[0, 0], [255, 255]]]], aj: v => ({ t: 'curves', canais: { 0: v.curva } }) },
     exposicao: { nome: 'Exposição', kind: 'exposure', campos: [['exp', 'Exposição', -5, 5, 0, 0.01], ['off', 'Deslocamento', -0.5, 0.5, 0, 0.001], ['gama', 'Correção de gama', 0.01, 9.99, 1, 0.01]], aj: v => ({ t: 'exposure', exp: v.exp, off: v.off, gama: v.gama }) },
     vibratilidade: { nome: 'Vibratilidade', kind: 'vibrance', campos: [['vib', 'Vibratilidade', -100, 100, 0], ['sat', 'Saturação', -100, 100, 0]], aj: v => ({ t: 'vibrance', vib: v.vib, sat: v.sat }) },
-    matiz: { nome: 'Matiz/Saturação', kind: 'huesaturation', campos: [['h', 'Matiz', -180, 180, 0], ['s', 'Saturação', -100, 100, 0], ['l', 'Luminosidade', -100, 100, 0], ['colorir', 'Colorir', 'check', false]], aj: v => (v.colorir ? { t: 'huesaturation', colorir: true, col: [((v.h % 360) + 360) % 360, Math.max(0, v.s) || 25, v.l] } : { t: 'huesaturation', h: v.h, s: v.s, l: v.l }) },
+    matiz: { nome: 'Matiz/Saturação', kind: 'huesaturation', campos: [['h', 'Matiz', -180, 180, 0], ['s', 'Saturação', -100, 100, 0], ['l', 'Luminosidade', -100, 100, 0], ['br', 'Brilho', -150, 150, 0], ['ct', 'Contraste', -50, 100, 0], ['exp', 'Exposição', -5, 5, 0, 0.01], ['colorir', 'Colorir', 'check', false]], grad: IE_GRAD_MATIZ, aj: ieMatizAj },
     equilibrio: { nome: 'Equilíbrio de cores', kind: 'colorbalance', campos: [['cr', 'Ciano ↔ Vermelho', -100, 100, 0], ['mg', 'Magenta ↔ Verde', -100, 100, 0], ['yb', 'Amarelo ↔ Azul', -100, 100, 0], ['lum', 'Preservar luminosidade', 'check', true]], aj: v => ({ t: 'colorbalance', medios: [v.cr, v.mg, v.yb], lum: v.lum }) },
     pb: { nome: 'Preto e branco', kind: 'blackandwhite', campos: [['r', 'Vermelhos', -200, 300, 40], ['y', 'Amarelos', -200, 300, 60], ['g', 'Verdes', -200, 300, 40], ['c', 'Cianos', -200, 300, 60], ['b', 'Azuis', -200, 300, 20], ['m', 'Magentas', -200, 300, 80]], aj: v => ({ t: 'blackandwhite', p: [v.r, v.y, v.g, v.c, v.b, v.m] }) },
     filtroFoto: { nome: 'Filtro de fotos', kind: 'photofilter', campos: [['cor', 'Cor', 'cor', '#ec8a00'], ['dens', 'Densidade', 1, 100, 25], ['lum', 'Preservar luminosidade', 'check', true]], aj: v => ({ t: 'photofilter', cor: ieHexRgb(v.cor), dens: v.dens, lum: v.lum }) },
@@ -980,7 +980,7 @@ ieJanRegistrar('ajustes', 'Ajustes', ['doc'], () => {
             if (a === 'check') return `<label class="ie-ls-chk"><input type="checkbox" data-av="${k}" ${v ? 'checked' : ''}> ${ieJanH(r)}</label>`;
             if (a === 'cor') return `<label class="ie-ls-lin"><span>${ieJanH(r)}</span><button class="ie-cor ie-ls-cor" data-ac="${k}" style="background:${v}"></button></label>`;
             if (a === 'curva') return `<canvas data-acurva="${k}" width="256" height="256" style="width:220px;height:220px"></canvas>`;
-            return `<label class="ie-ls-faixa ie-pn-f"><span>${ieJanH(r)}</span><input type="range" data-av="${k}" min="${a}" max="${b}" step="${passo || 1}" value="${v}"><input type="number" data-avn="${k}" min="${a}" max="${b}" step="${passo || 1}" value="${v}"><em></em></label>`;
+            return `<label class="ie-ls-faixa ie-pn-f"><span>${ieJanH(r)}</span><input type="range" ${def.grad?.[k] ? `class="ie-gr" style="--gr:${def.grad[k](L.ajVals)}"` : ''} data-av="${k}" min="${a}" max="${b}" step="${passo || 1}" value="${v}"><input type="number" data-avn="${k}" min="${a}" max="${b}" step="${passo || 1}" value="${v}"><em></em></label>`;
         };
         const porId = Object.fromEntries(def.campos.map(c => [c[0], c]));
         div.innerHTML = (def.secoes
@@ -996,6 +996,7 @@ ieJanRegistrar('ajustes', 'Ajustes', ['doc'], () => {
         div.querySelectorAll('input[data-av]').forEach(el => el.addEventListener('input', () => {
             L.ajVals[el.dataset.av] = el.type === 'checkbox' ? el.checked : +el.value;
             const n = div.querySelector(`[data-avn="${el.dataset.av}"]`); if (n) n.value = el.value;
+            if (def.grad) div.querySelectorAll('input.ie-gr').forEach(g => g.style.setProperty('--gr', def.grad[g.dataset.av](L.ajVals)));
             aplicar();
         }));
         div.querySelectorAll('input[data-avn]').forEach(el => { el.addEventListener('change', () => { L.ajVals[el.dataset.avn] = +el.value; div.querySelector(`[data-av="${el.dataset.avn}"]`).value = el.value; aplicar(); }); el.addEventListener('keydown', e => e.stopPropagation()); });

@@ -1331,7 +1331,7 @@ function ieDlgArrastavel(dlg, alca, chave) {
     });
 }
 
-function ieDialogo({ titulo, campos, previa, ok = 'OK', largura, lado }) {
+function ieDialogo({ titulo, campos, previa, ok = 'OK', largura, lado, tempoReal, livre }) {
     return new Promise(resolve => {
         const box = ieEl('ie-modal');
         const vals = Object.fromEntries(campos.filter(c => c.tipo !== 'titulo' && c.tipo !== 'nota').map(c => [c.id, c.valor]));
@@ -1348,9 +1348,10 @@ function ieDialogo({ titulo, campos, previa, ok = 'OK', largura, lado }) {
             if (t === 'nota') return `<div class="ie-prop-nota">${ieT(c.rotulo)}</div>`;
             if (t === 'numero') return `<label class="ie-dlg-lin"><span>${ieT(c.rotulo)}</span><input type="number" data-id="${c.id}" min="${c.min ?? ''}" max="${c.max ?? ''}" step="${c.passo || 1}" value="${c.valor}">${c.suf ? `<em>${ieT(c.suf)}</em>` : ''}</label>`;
             if (t === 'curva') return `<div class="ie-dlg-curva"><canvas data-id="${c.id}" width="256" height="256"></canvas><div class="ie-prop-nota">${ieT('Clique para pôr pontos, arraste para mover, duplo clique para tirar')}</div></div>`;
-            return `<label class="ie-dlg-faixa"><span>${ieT(c.rotulo)}</span><input type="range" data-id="${c.id}" min="${c.min}" max="${c.max}" step="${c.passo || 1}" value="${c.valor}">
+            return `<label class="ie-dlg-faixa"><span>${ieT(c.rotulo)}</span><input type="range" ${c.grad ? `class="ie-gr" style="--gr:${c.grad(vals)}"` : ''} data-id="${c.id}" min="${c.min}" max="${c.max}" step="${c.passo || 1}" value="${c.valor}">
                 <input type="number" data-num="${c.id}" min="${c.min}" max="${c.max}" step="${c.passo || 1}" value="${c.valor}"></label>`;
         };
+        box.classList.toggle('livre', !!livre);   // livre: a imagem continua clicável (zoom, mão com Espaço) com o painel aberto
         box.classList.toggle('lado', !!lado);   // painel na lateral (a imagem fica à vista, como no Camera Raw)
         box.innerHTML = `<div class="ie-dlg" style="${largura ? `width:${largura}px` : ''}"><h3>${ieT(titulo)}</h3><div class="ie-dlg-corpo">${campos.map(campoHtml).join('')}</div>
             <div class="ie-dlg-rod">${previa ? `<label class="ie-dlg-chk"><input type="checkbox" class="ie-dlg-previa" checked> ${ieT('Visualizar')}</label>` : ''}<div class="ie-op-esp"></div>
@@ -1360,8 +1361,11 @@ function ieDialogo({ titulo, campos, previa, ok = 'OK', largura, lado }) {
         let tm = 0;
         const atualizar = () => {
             if (!previa || tm === -1) return;   // fechado: prévia atrasada não desfaz o OK
-            clearTimeout(tm);
-            tm = setTimeout(() => { if (tm === -1) return; if (box.querySelector('.ie-dlg-previa')?.checked) previa({ ...vals }); else previa(null); }, 60);
+            if (campos.some(c => c.grad)) box.querySelectorAll('input.ie-gr').forEach(g => g.style.setProperty('--gr', campos.find(c => c.id === g.dataset.id).grad(vals)));
+            if (tempoReal) cancelAnimationFrame(tm); else clearTimeout(tm);
+            // tempoReal: aplica a cada quadro enquanto arrasta (sem esperar parar); os demais esperam 60 ms
+            const rodar = () => { if (tm === -1) return; if (box.querySelector('.ie-dlg-previa')?.checked) previa({ ...vals }); else previa(null); };
+            if (tempoReal) tm = requestAnimationFrame(rodar); else tm = setTimeout(rodar, 60);
         };
         box.querySelectorAll('[data-id]').forEach(el => {
             const id = el.dataset.id, c = campos.find(x => x.id === id);
@@ -1377,12 +1381,17 @@ function ieDialogo({ titulo, campos, previa, ok = 'OK', largura, lado }) {
             const r = box.querySelector(`[data-id="${el.dataset.num}"]`); r.value = el.value; vals[el.dataset.num] = parseFloat(el.value) || 0; atualizar();
         }));
         box.querySelector('.ie-dlg-previa')?.addEventListener('change', atualizar);
-        const fim = v => { clearTimeout(tm); tm = -1; box.hidden = true; box.innerHTML = ''; box.classList.remove('lado'); document.removeEventListener('keydown', tecla, true); resolve(v); };
+        const fim = v => { if (tempoReal) cancelAnimationFrame(tm); else clearTimeout(tm); tm = -1; box.hidden = true; box.innerHTML = ''; box.classList.remove('lado', 'livre'); if (livre) { IE.espaco = false; if (IE.ferrTemp === 'mao') IE.ferrTemp = null; } document.removeEventListener('keydown', tecla, true); document.removeEventListener('keyup', teclaSolta, true); resolve(v); };
         const tecla = ev => {
             if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fim(null); }
             if (ev.key === 'Enter' && ev.target.tagName !== 'TEXTAREA') { ev.preventDefault(); ev.stopPropagation(); fim({ ...vals }); }
         };
+        const espacoOk = ev => livre && ev.code === 'Space' && !(ev.target.tagName === 'TEXTAREA' || (ev.target.tagName === 'INPUT' && ['text', 'number'].includes(ev.target.type)));
+        const teclaSolta = ev => { if (espacoOk(ev)) { IE.espaco = false; if (!IE.ponteiro && IE.ferrTemp === 'mao') IE.ferrTemp = null; ieCursor(ev); } };
+        const tecla0 = tecla;
+        document.addEventListener('keydown', ev => { if (espacoOk(ev)) { ev.preventDefault(); ev.stopPropagation(); if (!IE.espaco) { IE.espaco = true; ieCursor(ev); } } }, true);
         document.addEventListener('keydown', tecla, true);
+        document.addEventListener('keyup', teclaSolta, true);
         box.querySelector('[data-r="0"]').onclick = () => fim(null);
         box.querySelector('[data-r="1"]').onclick = () => fim({ ...vals });
         if (previa) atualizar();
