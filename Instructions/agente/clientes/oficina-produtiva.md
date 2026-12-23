@@ -22,3 +22,5 @@ Aplicar junto das regras gerais de `Instructions/agente/metodo-edicao-video.md`.
 
 ## Legenda em TODA entrega (regra sem exceção, 17/12/2026)
 O Pailer prometeu ao Alessandro que toda entrega no sistema traz legenda pronta para copiar e postar. Vale para estático, carrossel e vídeo. Escreva LEGENDA.txt na pasta da peça (gancho, o que é, lista curta, cupom/CTA, hashtags) e entregue num comando só: `panda.py entregar <id> --legenda-arquivo LEGENDA.txt --sim` (recusa sem legenda). Falha de 17/12: cupom Ultracar entregue sem legenda porque `entregar` não tinha o campo; corrigido.
+
+**Identidade visual (logo, paleta, fontes):** local `D:\Kanivete\KANIVETE Uploads\Clientes\OFICINA PRODUTIVA\01 - IDENTIDADE VISUAL` · Drive `KANIVETE Uploads/Clientes/OFICINA PRODUTIVA/01 - IDENTIDADE VISUAL` (sem no aparelho? a sincronia da nuvem baixa)

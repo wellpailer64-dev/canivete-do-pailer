@@ -36,3 +36,5 @@ Veja `Instructions/agente/repertorio-visual.md`. Preferir cena de estúdio intei
 - 2026-11-03: só texto e foto, com cara de landing page. Inter 800 caixa alta em tudo. Preto em 4 de 8 slides.
   Pedro pequeno no canto da capa. Último slide genérico com "Salve para rever". Rodadas em `D:/Kanivete/Testes/pedro_ds`.
 - 2026-10: capa cinza com recorte claro e objeto pequeno no meio. Preferir foto cheia ou herói que vaza.
+
+**Identidade visual (logo, paleta, fontes):** local `D:\01 - ALL IN CLOUD - HD PAILER\01 - PANDA LAB\01 - CLIENTES\PEDRO TEIXEIRA\01 - IDENTIDADE VISUAL` · Drive `KANIVETE Uploads/Clientes/PEDRO TEIXEIRA/01 - IDENTIDADE VISUAL` (sem no aparelho? a sincronia da nuvem baixa)

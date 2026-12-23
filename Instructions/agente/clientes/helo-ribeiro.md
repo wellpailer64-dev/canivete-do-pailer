@@ -40,3 +40,5 @@ Lapela só nas tomadas com fala; as de ambiente não têm lapela (não é erro).
 
 ## Origem
 Timeline `Portugal.vknv` (V1/V2/V3) e renders `V1 MAIOR_2.mp4`, `V2 MENOR.mp4`, `V3 MÉDIA.mp4`, lidos em 13/11/2026; brandbook SVG; memória `estilo-edicao-reels`.
+
+**Identidade visual (logo, paleta, fontes):** local `D:\01 - ALL IN CLOUD - HD PAILER\01 - PANDA LAB\01 - CLIENTES\HELO RIBEIRO\01 - IDENTIDADE VISUAL` · Drive `KANIVETE Uploads/Clientes/HELO RIBEIRO/01 - IDENTIDADE VISUAL` (sem no aparelho? a sincronia da nuvem baixa)

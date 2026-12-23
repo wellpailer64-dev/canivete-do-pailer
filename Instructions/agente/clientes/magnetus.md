@@ -46,3 +46,5 @@ Não mudam: títulos, logo, interrogações, "RESPONDA NOS COMENTÁRIOS", triân
 - Título clínico laranja em caixa normal, sem texto inteiro em maiúsculas.
 - Finalizar vídeos com a assinatura animada original: `Finalização videos.mp4`, na raiz do cliente, logo sobre fundo azul, 1080×1920.
 - Prévias para aprovação no WhatsApp: grupo KaniCode, conferir o cabeçalho e que é grupo antes do envio; nunca inferir um contato pessoal como destinatário.
+
+**Identidade visual (logo, paleta, fontes):** local `D:\01 - ALL IN CLOUD - HD PAILER\01 - PANDA LAB\01 - CLIENTES\06 - MAGNETUS\01 - IDENTIDADE VISUAL` · Drive `KANIVETE Uploads/Clientes/MAGNETUS/01 - IDENTIDADE VISUAL` (sem no aparelho? a sincronia da nuvem baixa)
