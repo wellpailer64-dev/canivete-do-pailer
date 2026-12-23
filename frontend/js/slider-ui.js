@@ -218,7 +218,7 @@ async function sdAcao(a) {
     }
     if (a === 'desfazer') return sdDesfazer();
     if (a === 'refazer') return sdDesfazer(true);
-    if (a === 'zoom+' || a === 'zoom-') { SDU.ajustar = false; SDU.z = Math.max(0.1, Math.min(4, SDU.z * (a === 'zoom+' ? 1.25 : 0.8))); return sdAplicarZoom(); }
+    if (a === 'zoom+' || a === 'zoom-') return sdZoomEm(SDU.z * (a === 'zoom+' ? 1.25 : 0.8));
     if (a === 'ajustar') { SDU.ajustar = true; return sdAjustarZoom(); }
     if (a === 'z100') { SDU.ajustar = false; SDU.z = 1; return sdAplicarZoom(); }
 }
@@ -307,6 +307,14 @@ function sdAjustarZoom(origem) {
     SDU._zUlt = { tam, w: m.clientWidth, h: m.clientHeight, t: agora, doc: SD.doc.largura + 'x' + SD.doc.altura };
     SDU.z =Math.max(0.05, Math.min((m.clientWidth - 64) / SD.doc.largura, (m.clientHeight - 64) / SD.doc.altura));
     sdAplicarZoom();
+}
+function sdZoomEm(z, cx, cy) {   // zoom mantendo o ponto (cx, cy) da tela parado; sem ponto = centro da mesa
+    const m = sdEl('sd-mesa'), p = sdEl('sd-papel'); if (!m || !p || !SD.doc) return;
+    if (cx == null) { const r = m.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+    const r0 = p.getBoundingClientRect(), dx = (cx - r0.left) / SDU.z, dy = (cy - r0.top) / SDU.z;
+    SDU.ajustar = false; SDU.z = Math.max(0.05, Math.min(8, z)); sdAplicarZoom();
+    const r1 = p.getBoundingClientRect();
+    m.scrollLeft += r1.left + dx * SDU.z - cx; m.scrollTop += r1.top + dy * SDU.z - cy;
 }
 function sdAplicarZoom() {
     const p = sdEl('sd-papel'), palco = sdEl('sd-palco'); if (!p || !SD.doc) return;
@@ -491,10 +499,22 @@ function sdMontarMesa() {
             ['Travar / destravar', 'Ctrl+2', () => sdAlternar('trava')], ['Ocultar / mostrar', 'Ctrl+H', () => sdAlternar('oculto')], ['Usar como fundo do slide', '', () => sdComoFundo(), !SD.sel.map(i => sdCamada(i)).some(c => c && c.tipo === 'imagem')]]
             : [['Colar', 'Ctrl+V', sdColar, !SDU.clip], ['Texto', 'T', () => sdAcao('texto')], ['Imagem ou GIF…', '', () => sdAcao('imagem')], ['Vídeo…', '', () => sdAcao('video')], ['-'], ['Novo slide', 'Ctrl+M', () => sdUi('slide_novo', {})], ['Selecionar tudo', 'Ctrl+A', () => sdUi('selecionar', { ids: sdSlide().camadas.map(c => c.id) })]], [e.clientX, e.clientY]);
     });
+    // zoom como no Photo: Ctrl/Alt + roda, ancorado no cursor; roda sozinha rola (Shift = na horizontal)
     mesa.addEventListener('wheel', e => {
-        if (!e.ctrlKey) return; e.preventDefault();
-        SDU.ajustar = false; SDU.z = Math.max(0.1, Math.min(4, SDU.z * (e.deltaY < 0 ? 1.1 : 0.9))); sdAplicarZoom();
+        if (!e.ctrlKey && !e.altKey) return; e.preventDefault();
+        const f = Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0018));
+        sdZoomEm(SDU.z * f, e.clientX, e.clientY);
     }, { passive: false });
+    // Espaço segurado = mãozinha: clicar e arrastar move a vista
+    mesa.addEventListener('mousedown', e => {
+        if (!(SDU.mao || e.button === 1)) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        const x0 = e.clientX, y0 = e.clientY, sl = mesa.scrollLeft, st = mesa.scrollTop;
+        mesa.classList.add('mao-arrasta');
+        const mm = ev => { mesa.scrollLeft = sl - (ev.clientX - x0); mesa.scrollTop = st - (ev.clientY - y0); };
+        const mu = () => { mesa.classList.remove('mao-arrasta'); removeEventListener('mousemove', mm); removeEventListener('mouseup', mu); };
+        addEventListener('mousemove', mm); addEventListener('mouseup', mu);
+    }, true);
     // arrastar arquivos do Explorer (imagem, GIF, vídeo, .pptx/.dknv)
     mesa.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); mesa.classList.add('solta'); } });
     mesa.addEventListener('dragleave', () => mesa.classList.remove('solta'));
@@ -986,6 +1006,7 @@ document.addEventListener('keydown', e => {
     const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, alvo = e.target;
     const digitando = alvo.closest && (alvo.closest('input,textarea,select') || alvo.isContentEditable);
     const feito = () => { e.preventDefault(); e.stopPropagation(); };
+    if (e.code === 'Space' && !digitando && !SDU.editando) { feito(); if (!SDU.mao) { SDU.mao = true; sdEl('sd-mesa')?.classList.add('mao'); } return; }
     if (ctrl && k === 's') { feito(); sdSalvarUi(e.shiftKey); return; }
     if (ctrl && k === 'o') { feito(); sdUi('abrir', {}).then(sdRelatorio); return; }
     if (e.key === 'F5') { feito(); sdApresentar(e.shiftKey ? SD.atual : 0); return; }
@@ -1045,3 +1066,7 @@ document.addEventListener('paste', async e => {
     const r = await sdApi().sd_gravar_midia(d, 'colado'); if (r && r.path) sdUi('imagem', { src: r.path });
 });
 window.SDK_UI = { lobby: sdLobby, editor: sdMostrarEditor, fechar: sdFechar, zoom: () => SDU.z };
+
+// solta o Espaço (ou a janela perde o foco) = sai da mãozinha
+document.addEventListener('keyup', e => { if (e.code === 'Space' && SDU.mao) { SDU.mao = false; sdEl('sd-mesa')?.classList.remove('mao'); } });
+addEventListener('blur', () => { if (SDU.mao) { SDU.mao = false; sdEl('sd-mesa')?.classList.remove('mao'); } });
