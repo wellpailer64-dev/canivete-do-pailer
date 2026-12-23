@@ -850,7 +850,7 @@ function sdRenderNotas() { const n = sdEl('sd-notas'), s = sdSlide(); if (n && s
 // ───────────── painéis Design e Camadas ─────────────
 function sdMontarPaineis() { sdLigarPainel(sdEl('sd-props')); sdLigarPainel(sdEl('sd-efeitos')); sdLigarCamadas(); }
 function sdLigarPainel(P) {   // controles data-p / data-pa de um painel (Design e Efeitos)
-    if (!P || P.dataset.ligado) return; P.dataset.ligado = '1';
+    if (!P || P._sdLigado) return; P._sdLigado = true;
     const valor = inp => inp.type === 'checkbox' ? (inp.checked || null) : inp.type === 'number' || inp.type === 'range' ? (inp.value === '' ? null : +inp.value * (+inp.dataset.k_ || 1)) : inp.value;
     const aplicar = (inp, final) => {
         const k = inp.dataset.p, alvo = inp.dataset.alvo || 'camada', v = valor(inp);
@@ -883,7 +883,7 @@ function sdLigarPainel(P) {   // controles data-p / data-pa de um painel (Design
     P.addEventListener('focusin', e => { if (e.target.closest('[data-alvo="tema"]') && !SDU.temaAntes) SDU.temaAntes = sdClone(SD.doc.tema); });
 }
 function sdLigarCamadas() {   // idempotente: sdRenderCamadas também chama (painel que perdeu o clique se religa)
-    const C = sdEl('sd-camadas'); if (!C || C.dataset.ligado) return; C.dataset.ligado = '1';
+    const C = sdEl('sd-camadas'); if (!C || C._sdLigado) return; C._sdLigado = true;
     C.addEventListener('click', e => {
         const tb = e.target.closest('[data-tam]'); if (tb) { localStorage.setItem('sd_cam_tam', tb.dataset.tam); sdRenderCamadas(C); return; }
         const b = e.target.closest('[data-cv]'); if (b) { e.stopPropagation(); const c = sdCamada(b.dataset.id, sdSlide()); sdUi('editar', { ids: [c.id], [b.dataset.cv]: c[b.dataset.cv] ? null : true }); return; }
