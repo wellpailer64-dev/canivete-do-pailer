@@ -456,7 +456,8 @@ function sdMontarMesa() {
         if (SDU.editando) sdFimEdicao();
         const s = sdSlide(), [mx, my] = pos(e);
         const alca = e.target.closest('[data-alca]');
-        if (alca) { sdArrastar(e, alca.dataset.alca === 'giro' ? 'giro' : alca.dataset.alca === 'anc' ? 'anc' : 'alca', alca.dataset.alca, mx, my); return; }
+        // Shift no centro (pivô) = somar/tirar da seleção, não mover o pivô
+        if (alca && !(e.shiftKey && alca.dataset.alca === 'anc')) { sdArrastar(e, alca.dataset.alca === 'giro' ? 'giro' : alca.dataset.alca === 'anc' ? 'anc' : 'alca', alca.dataset.alca, mx, my); return; }
         const camEl = e.target.closest('#sd-palco .sd-c'), cx = e.target.closest('[data-cx]');
         let id = camEl ? camEl.dataset.id : cx ? cx.dataset.cx : null;
         // clique em cima de um selecionado ganha do que está por baixo (permite arrastar o grupo)
@@ -830,8 +831,8 @@ function sdLigarPainel(P) {   // controles data-p / data-pa de um painel (Design
     P.addEventListener('change', e => { const p = e.target.dataset && e.target.dataset.p; if (p && p.startsWith('anim.')) setTimeout(() => sdPreverAnim(SD.sel), 30); else if (p && p.startsWith('transicao.')) setTimeout(sdPreverTransicao, 30); });
     P.addEventListener('focusin', e => { if (e.target.closest('[data-alvo="tema"]') && !SDU.temaAntes) SDU.temaAntes = sdClone(SD.doc.tema); });
 }
-function sdLigarCamadas() {
-    const C = sdEl('sd-camadas');
+function sdLigarCamadas() {   // idempotente: sdRenderCamadas também chama (painel que perdeu o clique se religa)
+    const C = sdEl('sd-camadas'); if (!C || C.dataset.ligado) return; C.dataset.ligado = '1';
     C.addEventListener('click', e => {
         const tb = e.target.closest('[data-tam]'); if (tb) { localStorage.setItem('sd_cam_tam', tb.dataset.tam); sdRenderCamadas(C); return; }
         const b = e.target.closest('[data-cv]'); if (b) { e.stopPropagation(); const c = sdCamada(b.dataset.id, sdSlide()); sdUi('editar', { ids: [c.id], [b.dataset.cv]: c[b.dataset.cv] ? null : true }); return; }
@@ -898,7 +899,7 @@ function sdFxAplicar(m) {   // botões da aba Efeitos (preset mescla dentro de f
     cs.forEach(c => { for (const [k, v] of Object.entries(m)) { if (k === 'preset') { c.fx = { ...(c.fx || {}) }; if (v === 'nenhum') delete c.fx.preset; else c.fx.preset = v; } else if (v === null) delete c[k]; else c[k] = v; } });
     sdMudou('camadas');
 }
-function sdRenderCamadas(C) {
+function sdRenderCamadas(C) { sdLigarCamadas();
     const s = sdSlide(), ic = { texto: 'T', forma: '◆', imagem: '▣', video: '▶', grafico: '▥' };
     const tam = localStorage.getItem('sd_cam_tam') || 'p'; C.dataset.tam = tam;
     const barra = `<div class="sd-cam-tam">${[['p', 'Pequeno'], ['m', 'Médio'], ['g', 'Grande']].map(([k, n]) => `<button data-tam="${k}" class="${tam === k ? 'on' : ''}" title="Cards ${n.toLowerCase()}s">${n}</button>`).join('')}</div>`;
