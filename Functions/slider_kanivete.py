@@ -65,7 +65,12 @@ def salvar(caminho, doc, previa=None):
                 z.writestr("previa.png", base64.b64decode(previa.split(",", 1)[1]))
             except Exception:
                 pass
-    os.replace(tmp, caminho)
+    for tentativa in range(12):   # Drive/antivírus seguram o arquivo por instantes: WinError 5 → espera e tenta de novo
+        try:
+            os.replace(tmp, caminho); break
+        except PermissionError:
+            if tentativa == 11: raise
+            import time; time.sleep(0.5)
     return {"success": True, "path": os.path.abspath(caminho), "midias": len(copiar)}
 
 
