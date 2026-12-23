@@ -470,10 +470,11 @@ function sdMontarMesa() {
         const camEl = e.target.closest('#sd-palco .sd-c'), cx = e.target.closest('[data-cx]');
         let id = camEl ? camEl.dataset.id : cx ? cx.dataset.cx : null;
         // clique em cima de um selecionado ganha do que está por baixo (permite arrastar o grupo)
-        const naSel = SD.sel.map(i => sdCamada(i, s)).find(c => c && sdDentro(c, mx, my));
+        const naSel = SD.sel.map(i => sdCamada(i, s)).find(c => c && !c.trava && sdDentro(c, mx, my));
         if (naSel && !e.shiftKey) id = naSel.id;
-        const c = id && sdCamada(id, s);
-        if (c && c.trava && !SD.sel.includes(c.id)) id = null;
+        let c = id && sdCamada(id, s);
+        // travada não captura o clique: passa para a primeira livre por baixo do cursor
+        if (c && c.trava) { c = [...s.camadas].reverse().find(x => !x.trava && !x.oculto && sdDentro(x, mx, my)) || null; id = c ? c.id : null; }
         if (id) {
             // grupo: o clique pega o grupo inteiro; Ctrl+clique pega só o item
             const doGrupo = c.grupo && !e.ctrlKey ? s.camadas.filter(x => x.grupo === c.grupo).map(x => x.id) : [id];
