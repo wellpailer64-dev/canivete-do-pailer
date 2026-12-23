@@ -5241,7 +5241,8 @@ class ApiBridge:
         try:
             return slider_kanivete.remover_fundo(caminho)
         except Exception as e:
-            return {"success": False, "error": str(e)}
+            import traceback
+            return {"success": False, "error": str(e), "trace": traceback.format_exc()[-1500:]}
 
     def sd_preaquecer_fundo(self):
         """abre a sessão da IA em segundo plano (aba Efeitos com foto): o 1º Remover fundo não espera carregar"""
