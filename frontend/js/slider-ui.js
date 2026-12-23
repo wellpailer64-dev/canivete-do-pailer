@@ -354,6 +354,7 @@ function sdRenderMesa(tudo = false) {
         ant = el;
     }
     for (const [id, m] of SDU.mapa) if (!vivos.has(id)) { m.el.remove(); SDU.mapa.delete(id); }
+    for (const el of raiz.querySelectorAll(':scope > .sd-c')) { const m = SDU.mapa.get(el.dataset.id); if (!m || m.el !== el) el.remove(); }   // varre órfãos
     sdRenderSobre();
 }
 
@@ -717,7 +718,7 @@ function sdFimEdicao() {
     const h = sdLimparHtml(t.innerHTML), alt = Math.ceil(t.scrollHeight + (+c.pad || 0) * 2);
     getSelection().removeAllRanges();
     const props = {}; if (h !== (c.html || '')) props.html = h; if (alt > c.h + 1) props.h = alt;
-    if (Object.keys(props).length) sdUi('editar', { ids: [id], ...props }); else { SDU.mapa.delete(id); sdRenderMesa(); }
+    if (Object.keys(props).length) sdUi('editar', { ids: [id], ...props }); else { m.el.remove(); SDU.mapa.delete(id); sdRenderMesa(); }   // remove o elemento velho: senão fica um texto fantasma por cima
     sdBarraFmt();
 }
 // barra de formatação do texto: com o texto em edição, vale para o trecho selecionado; senão, para a camada inteira
