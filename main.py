@@ -4096,6 +4096,18 @@ class ApiBridge:
         except n.FalhaNuvem as e:
             return {"success": False, "error": str(e)}
 
+    def nuvem_estado_locais(self, paths):
+        from Functions import nuvem_projetos as n
+        return n.estado_locais(paths)
+
+    def nuvem_subir_varios(self, paths):
+        from Functions import nuvem_projetos as n
+        return n.subir_varios(paths)
+
+    def nuvem_miniaturas(self, itens):
+        from Functions import nuvem_projetos as n
+        return n.miniaturas(itens)
+
     def nuvem_cliente(self, path, grupos=None):
         from Functions import nuvem_projetos as n
         n.sugerir_clientes(grupos or [])

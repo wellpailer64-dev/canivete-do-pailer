@@ -932,6 +932,9 @@
   "nuvem_sair",
   "nuvem_listar",
   "nuvem_baixar",
+  "nuvem_estado_locais",
+  "nuvem_subir_varios",
+  "nuvem_miniaturas",
   "nuvem_cliente",
   "nuvem_definir_cliente",
   "nuvem_enviar_agora",
@@ -1605,6 +1608,24 @@
   },
   "nuvem_baixar": {
    "args": "arquivo_id",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_estado_locais": {
+   "args": "paths",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_subir_varios": {
+   "args": "paths",
+   "modulos": [
+    "nuvem_projetos as n"
+   ]
+  },
+  "nuvem_miniaturas": {
+   "args": "itens",
    "modulos": [
     "nuvem_projetos as n"
    ]

@@ -640,6 +640,11 @@ def enviar(caminho, ferramenta=None, cliente=None):
     k = _chave(caminho)
     e = idx.get(k) or {}
     if e.get("id") and e.get("local_md5") == md5:
+        with _TRAVA:      # salvo sem mudar nada: marca a data para o card não ficar como "mudou"
+            idx = _ler("indice.json", {})
+            if idx.get(k):
+                idx[k]["quando"] = time.time()
+                _gravar("indice.json", idx)
         return {"success": True, "id": e["id"], "sem_mudanca": True}
     if cliente:
         definir_cliente(caminho, cliente)
@@ -648,6 +653,7 @@ def enviar(caminho, ferramenta=None, cliente=None):
     cli = identificar_cliente(caminho)
     nome = os.path.basename(caminho)
     props = {"kanivete": "1", "ferramenta": ferramenta, "cliente": cli[:100], "aparelho": _aparelho()}
+    dica = _dica_miniatura(caminho)
     remoto = None
     if e.get("id"):
         try:
@@ -663,7 +669,7 @@ def enviar(caminho, ferramenta=None, cliente=None):
         conflito = True        # outro aparelho salvou depois da última sincronia deste
     if remoto and not conflito:
         destino = _pasta_destino(ferramenta, cli, e.get("mes") or _mes(), token)
-        meta = {"name": nome, "appProperties": props}
+        meta = {"name": nome, "appProperties": props, **dica}
         r = _subir(caminho, token, meta, remoto["id"])
         if destino not in (remoto.get("parents") or []):     # cliente mudou: move de pasta
             antigos = ",".join(remoto.get("parents") or [])
@@ -677,7 +683,7 @@ def enviar(caminho, ferramenta=None, cliente=None):
         if conflito:
             base, ext = os.path.splitext(nome)
             nome = f"{base} (conflito {_aparelho()} {dt.datetime.now():%Y-%m-%d %H%M}){ext}"
-        r = _subir(caminho, token, {"name": nome, "parents": [destino], "appProperties": props})
+        r = _subir(caminho, token, {"name": nome, "parents": [destino], "appProperties": props, **dica})
     if conflito:
         _ENVIO["ultimo"] = f"{nome}: a nuvem tinha mudança de outro aparelho; enviei como cópia."
         return {"success": True, "id": r["id"], "conflito": True, "nome": nome}
@@ -697,7 +703,7 @@ def listar(ferramenta="photo"):
          f"appProperties has {{ key='ferramenta' and value='{_q(ferramenta)}' }}")
     itens, pagina = [], None
     while True:
-        p = {"q": q, "fields": "nextPageToken,files(id,name,md5Checksum,modifiedTime,size,appProperties)",
+        p = {"q": q, "fields": "nextPageToken,files(id,name,md5Checksum,modifiedTime,size,appProperties,thumbnailLink)",
              "orderBy": "modifiedTime desc", "pageSize": 200, "spaces": "drive"}
         if pagina:
             p["pageToken"] = pagina
@@ -715,6 +721,81 @@ def listar(ferramenta="photo"):
                   atualizado=bool(loc and loc.get("remoto_md5") == it.get("md5Checksum")))
         it.pop("appProperties", None)
     return {"success": True, "itens": itens}
+
+
+def _dica_miniatura(caminho):
+    """Miniatura dos Recentes (Photo) vai junto como thumbnail do Drive: o outro aparelho mostra o card com imagem."""
+    try:
+        from Functions import editor_imagem
+        arq = editor_imagem._arq_miniatura(caminho)
+        if os.path.isfile(arq) and os.path.getsize(arq) < 1_900_000:
+            import base64
+            with open(arq, "rb") as f:
+                img = base64.urlsafe_b64encode(f.read()).decode("ascii")
+            return {"contentHints": {"thumbnail": {"image": img, "mimeType": "image/jpeg"}}}
+    except Exception:
+        pass
+    return {}
+
+
+def estado_locais(caminhos):
+    """Estado de cada projeto dos Recentes: 'ok' (igual à nuvem), 'enviando' (na fila), 'mudou' (salvo depois do
+    último envio) ou '' (ainda não está na nuvem). Barato: só índice, fila e data do arquivo."""
+    idx = _ler("indice.json", {})
+    fila = {_chave(x["path"]) for x in _ler("fila.json", [])}
+    out = {}
+    for p in caminhos or []:
+        try:
+            if not ferramenta_de(p) or not os.path.isfile(p):
+                continue
+            k = _chave(p)
+            e = idx.get(k) or {}
+            if k in fila:
+                out[p] = "enviando"
+            elif e.get("id"):
+                out[p] = "ok" if os.path.getmtime(p) <= float(e.get("quando") or 0) + 2 else "mudou"
+            else:
+                out[p] = ""
+        except Exception:
+            continue
+    return {"success": True, "conectado": bool(_conta()), "estados": out, "erro": _ENVIO.get("erro", ""),
+            "enviando": _ENVIO.get("arquivo", "")}
+
+
+def subir_varios(caminhos):
+    """Põe na fila os Recentes que ainda não estão iguais na nuvem (botão 'Subir todos' do lobby)."""
+    if not _conta():
+        return {"success": False, "error": "Entre com Google primeiro."}
+    est = estado_locais(caminhos)["estados"]
+    n = sum(1 for p, e in est.items() if e in ("", "mudou") and enfileirar(p))
+    return {"success": True, "enfileirados": n}
+
+
+def miniaturas(itens):
+    """{id: data URL} das miniaturas dos projetos só da nuvem ([{id, md5Checksum, thumbnailLink}]); guardadas no disco."""
+    import base64
+    pasta = os.path.join(_dir(), "miniaturas")
+    os.makedirs(pasta, exist_ok=True)
+    out, token = {}, None
+    for it in (itens or [])[:40]:
+        try:
+            arq = os.path.join(pasta, re.sub(r"[^\w-]", "", f"{it.get('id')}_{it.get('md5Checksum') or ''}")[:120] + ".jpg")
+            if not os.path.isfile(arq):
+                if not it.get("thumbnailLink"):
+                    continue
+                token = token or _token()
+                r = _http(it["thumbnailLink"], token=token, bruto=True, timeout=20)
+                try:
+                    dados = r.read()
+                finally:
+                    r.close()
+                with open(arq, "wb") as f:
+                    f.write(dados)
+            with open(arq, "rb") as f:
+                out[it["id"]] = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode("ascii")
+        except Exception:
+            continue
+    return out
 
 
 def _baixar_para(arquivo_id, destino, token, md5_esperado=None):
