@@ -4712,15 +4712,19 @@ class ApiBridge:
         return {"success": not erros, "recarregados": len(feitos), "erros": erros}
 
     def vk_abrir(self, path):
-        from Functions import vetor_kanivete
+        from Functions import vetor_kanivete, nuvem_projetos
         try:
-            return vetor_kanivete.abrir(path)
+            aviso = nuvem_projetos.antes_de_abrir(path) if str(path).lower().endswith(".aknv") else ""
+            r = vetor_kanivete.abrir(path)
+            if aviso and isinstance(r, dict):
+                r["aviso_nuvem"] = aviso
+            return r
         except Exception as e:
             return {"success": False, "error": str(e)}
 
     def vk_salvar(self, doc, path):
-        from Functions import vetor_kanivete
-        return vetor_kanivete.salvar(doc, path)
+        from Functions import vetor_kanivete, nuvem_projetos
+        return nuvem_projetos.apos_salvar(vetor_kanivete.salvar(doc, path), "vetor")
 
     def vk_texto_geometria(self, spec):
         from Functions import vetor_kanivete
@@ -5124,14 +5128,20 @@ class ApiBridge:
     def sd_salvar(self, caminho, doc, previa=None):
         from Functions import slider_kanivete
         try:
-            return slider_kanivete.salvar(caminho, json.loads(doc) if isinstance(doc, str) else doc, previa)
+            r = slider_kanivete.salvar(caminho, json.loads(doc) if isinstance(doc, str) else doc, previa)
         except Exception as e:
             return {"success": False, "error": str(e)}
+        from Functions import nuvem_projetos
+        return nuvem_projetos.apos_salvar(r, "slider")
 
     def sd_abrir(self, caminho):
-        from Functions import slider_kanivete
+        from Functions import slider_kanivete, nuvem_projetos
         try:
-            return slider_kanivete.abrir(caminho)
+            aviso = nuvem_projetos.antes_de_abrir(caminho)
+            r = slider_kanivete.abrir(caminho)
+            if aviso and isinstance(r, dict):
+                r["aviso_nuvem"] = aviso
+            return r
         except Exception as e:
             return {"success": False, "error": str(e)}
 

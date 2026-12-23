@@ -2069,12 +2069,14 @@
   "vk_abrir": {
    "args": "path",
    "modulos": [
+    "nuvem_projetos",
     "vetor_kanivete"
    ]
   },
   "vk_salvar": {
    "args": "doc, path",
    "modulos": [
+    "nuvem_projetos",
     "vetor_kanivete"
    ]
   },
@@ -2295,12 +2297,14 @@
   "sd_salvar": {
    "args": "caminho, doc, previa=None",
    "modulos": [
+    "nuvem_projetos",
     "slider_kanivete"
    ]
   },
   "sd_abrir": {
    "args": "caminho",
    "modulos": [
+    "nuvem_projetos",
     "slider_kanivete"
    ]
   },

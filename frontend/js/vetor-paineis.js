@@ -80,7 +80,7 @@ function vkMontar() {
 
 // ─────────────────────────── menus ───────────────────────────
 const VK_MENUS = [
-    ['Arquivo', [['Novo...', 'Ctrl+N', () => vkNovoDialogo()], ['Abrir...', 'Ctrl+O', () => vkCmdUi('abrir', {})], ['Colocar (importar)...', 'Shift+Ctrl+P', () => vkCmdUi('importar', {})], '-',
+    ['Arquivo', [['Novo...', 'Ctrl+N', () => vkNovoDialogo()], ['Abrir...', 'Ctrl+O', () => vkCmdUi('abrir', {})], ['Projetos na nuvem...', '', () => nuvemJanela({ ferramenta: 'vetor', nome: 'Vetor Kanivete', ext: '.aknv', atual: () => VK.path, abrir: p => vkCmdUi('abrir', { caminho: p }), toast: vkToast })], ['Colocar (importar)...', 'Shift+Ctrl+P', () => vkCmdUi('importar', {})], '-',
         ['Salvar', 'Ctrl+S', () => vkCmdUi('salvar', {})], ['Salvar como...', 'Shift+Ctrl+S', () => vkCmdUi('salvar', { como: true })], '-',
         ['Exportar PDF para gráfica...', '', () => vkExportarDialogo('pdf')], ['Exportar PNG/JPG...', '', () => vkExportarDialogo('img')], ['Exportar SVG...', '', () => vkCmdUi('exportar_svg', {})], '-',
         ['Empacotar...', '', () => vkCmdUi('empacotar', {})], '-',

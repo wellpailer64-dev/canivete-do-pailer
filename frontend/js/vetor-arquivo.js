@@ -22,6 +22,7 @@
             }
         } finally { vkCarregando(false); }
         if (!r || !r.success) throw new Error((r && r.error) || 'não abriu');
+        if (r.aviso_nuvem) setTimeout(() => vkToast(r.aviso_nuvem), 300);
         VK.doc = prepararDoc(r.doc); VK.path = /\.aknv$/i.test(caminho) ? r.path : null;
         VK.hist = []; VK.futuro = []; VK.sel = []; VK._antes = null; VK.sujo = false;
         VK.ativa = VK.doc.pranchetas[0].id; VK.camadaAtiva = VK.doc.camadas.at(-1).id; VK.relatorio = r.relatorio || []; VK.corTela.clear();

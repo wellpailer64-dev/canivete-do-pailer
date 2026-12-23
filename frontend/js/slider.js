@@ -775,6 +775,7 @@ sdRegistrar('abrir', 'abre um .dknv ou importa um .pptx / .pdf (uma página por 
     const ppt = /\.(pptx|pdf)$/i.test(p);
     const r = /\.pdf$/i.test(p) ? await sdApi().sd_importar_pdf(p) : ppt ? await sdApi().sd_importar_pptx(p) : await sdApi().sd_abrir(p);
     if (!r || !r.success) throw new Error('não abriu: ' + ((r && r.error) || p));
+    if (r.aviso_nuvem) setTimeout(() => sdToast(r.aviso_nuvem), 300);
     await sdPrepararUrls(r.doc);
     sdCarregar(r.doc, ppt ? null : r.path);
     if (!ppt) sdRecenteAdd(r.path);

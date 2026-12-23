@@ -46,7 +46,9 @@ UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
 PASTA_MIME = "application/vnd.google-apps.folder"
 RAIZ_NOME = "KANIVETE Uploads"
 SEM_CLIENTE = "Sem cliente"
-FERRAMENTAS = {"photo": {"pasta": "Photo Kanivete", "ext": (".iknv",)}}
+FERRAMENTAS = {"photo": {"pasta": "Photo Kanivete", "ext": (".iknv",)},
+               "vetor": {"pasta": "Vetor Kanivete", "ext": (".aknv",)},
+               "slider": {"pasta": "Slider Kanivete", "ext": (".dknv",)}}
 MESES = ("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro",
          "Novembro", "Dezembro")
 PEDACO = 8 * 1024 * 1024        # envio retomável em pedaços de 8 MB (múltiplo de 256 KB, exigência do Drive)
@@ -782,6 +784,31 @@ def baixar(arquivo_id):
             idx[_chave(destino)]["cliente_fixo"] = ap["cliente"]
         _gravar("indice.json", idx)
     return {"success": True, "path": destino}
+
+
+def apos_salvar(r, ferramenta):
+    """Gancho de main.py depois de salvar um projeto: põe na fila de envio. Nunca derruba o salvar."""
+    try:
+        if r and r.get("success") and r.get("path"):
+            r["nuvem"] = enfileirar(r["path"], ferramenta)
+    except Exception:
+        logging.exception("nuvem: apos_salvar")
+    return r
+
+
+def antes_de_abrir(caminho):
+    """Gancho de main.py antes de abrir: traz a versão mais nova da nuvem. Devolve um aviso curto ('' = nada)."""
+    try:
+        if not caminho or not ferramenta_de(caminho):
+            return ""
+        n = conferir_ao_abrir(caminho)
+        if n.get("acao") == "atualizado":
+            return "Atualizado com a versão mais nova da nuvem."
+        if n.get("acao") == "conflito":
+            return "A nuvem tinha outra versão deste projeto: ficou ao lado como " + os.path.basename(n["copia"])
+    except Exception:
+        logging.exception("nuvem: antes_de_abrir")
+    return ""
 
 
 def conferir_ao_abrir(caminho, timeout=6):

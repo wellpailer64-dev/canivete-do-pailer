@@ -230,6 +230,7 @@ function sdItensMenu(m) {
         ['Imagens PNG (um por slide)', '', () => sdExportarUi('png')], ['Vídeo MP4 (animações, transições e vídeos)', '', () => sdExportarUi('mp4')], ['Slide atual em PNG', '', () => sdExportarUi('png', { slides: 'atual' })]];
     const L = {
         arquivo: [['Nova apresentação', 'Ctrl+N', async () => { if (await sdPodeDescartar()) sdUi('novo', {}); }], ['Novo documento A4', '', async () => { if (await sdPodeDescartar()) sdUi('novo', { formato: 'a4' }); }],['Abrir…', 'Ctrl+O', async () => { const r = await sdUi('abrir', {}); sdRelatorio(r); }],
+            ['Projetos na nuvem…', '', () => nuvemJanela({ ferramenta: 'slider', nome: 'Slider Kanivete', ext: '.dknv', atual: () => SD.arquivo, abrir: async p => { if (await sdPodeDescartar()) sdRelatorio(await sdUi('abrir', { caminho: p })); }, toast: m => sdToast(m) })],
             ['Importar PowerPoint ou PDF…', '', async () => { const p = await sdApi().vk_dialogo('abrir', ['PowerPoint ou PDF (*.pptx;*.pdf)', 'PowerPoint (*.pptx)', 'PDF (*.pdf)']); if (p && await sdPodeDescartar()) sdRelatorio(await sdUi('abrir', { caminho: p })); }],
             ...(rec.length ? [['—Recentes'], ...rec.slice(0, 6).map(p => [sdNomeArq(p), '', () => sdUi('abrir', { caminho: p })])] : []),
             ['-'], ['Salvar', 'Ctrl+S', () => sdSalvarUi()], ['Salvar como…', 'Ctrl+Shift+S', () => sdSalvarUi(true)], ['-'], ['—Exportar'], ...exp, ['-'], ['Fechar (voltar ao início)', '', sdFechar]],
