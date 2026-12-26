@@ -5300,6 +5300,15 @@ class ApiBridge:
 
     def kb_listar(self):
         from Functions import kaniboard
+        try:     # nuvem: abre o que veio de outro aparelho; 1ª vez na sessão manda os quadros locais
+            from Functions import nuvem_board, nuvem_projetos
+            nuvem_board.importar()
+            if not getattr(self, "_kb_nuvem_ok", False) and nuvem_projetos._conta():
+                self._kb_nuvem_ok = True
+                threading.Thread(target=nuvem_board.subir_todos, daemon=True).start()
+                nuvem_projetos.acordar_sinc()
+        except Exception:
+            import logging; logging.exception("kb nuvem")
         return kaniboard.listar()
 
     def kb_novo(self, nome="Sem título", doc=None):
@@ -5309,7 +5318,11 @@ class ApiBridge:
         return self._kb("abrir", bid)
 
     def kb_salvar(self, bid, doc, thumb=""):
-        return self._kb("salvar", bid, doc, thumb)
+        r = self._kb("salvar", bid, doc, thumb)
+        if r.get("success"):
+            from Functions import nuvem_board
+            nuvem_board.apos_salvar(bid)
+        return r
 
     def kb_renomear(self, bid, nome):
         return self._kb("renomear", bid, nome)
@@ -5321,7 +5334,11 @@ class ApiBridge:
         return self._kb("duplicar", bid)
 
     def kb_apagar(self, bid):
-        return self._kb("apagar", bid)
+        r = self._kb("apagar", bid)
+        if r.get("success"):
+            from Functions import nuvem_board
+            nuvem_board.marcar_apagado(bid)
+        return r
 
     def kb_midia(self, bid, data_url, nome="colado"):
         return self._kb("midia_dados", bid, data_url, nome)

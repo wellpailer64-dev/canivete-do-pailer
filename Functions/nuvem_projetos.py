@@ -48,7 +48,8 @@ RAIZ_NOME = "KANIVETE Uploads"
 SEM_CLIENTE = "Sem cliente"
 FERRAMENTAS = {"photo": {"pasta": "Photo Kanivete", "ext": (".iknv",)},
                "vetor": {"pasta": "Vetor Kanivete", "ext": (".aknv",)},
-               "slider": {"pasta": "Slider Kanivete", "ext": (".dknv",)}}
+               "slider": {"pasta": "Slider Kanivete", "ext": (".dknv",)},
+               "board": {"pasta": "KaniBoard Kanivete", "ext": (".bknv",)}}
 MESES = ("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro",
          "Novembro", "Dezembro")
 PEDACO = 8 * 1024 * 1024        # envio retomável em pedaços de 8 MB (múltiplo de 256 KB, exigência do Drive)
@@ -227,6 +228,13 @@ def sincronizar(ferramentas=None):
                     _SINC["baixados"] += 1
                 except FalhaNuvem as err:
                     _SINC["erro"] = f"{it['name']}: {err}"
+        if not ferramentas or "board" in ferramentas:     # quadros: abre os pacotes baixados
+            try:
+                from Functions import nuvem_board
+                _SINC["quadros"] = nuvem_board.importar()
+            except Exception as err:
+                logging.exception("nuvem: quadros")
+                _SINC["erro"] = f"quadros: {err}"
         if not ferramentas:     # identidade visual de cada cliente (logo, paleta, fontes) junto
             _SINC["atual"] = "identidade visual"
             try:
