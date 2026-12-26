@@ -73,3 +73,6 @@ lumiare.zip
 # banco de vozes do Texto para Voz (baixado do release vozes-vN)
 vozes_banco/
 
+
+# Aplicativos da suíte baixados pelo app (fonte em frontend/apps)
+/apps/

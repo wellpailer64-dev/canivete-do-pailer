@@ -5290,7 +5290,33 @@ class ApiBridge:
         from Functions import plugins_pessoais
         return plugins_pessoais.recarregar(pid)
 
-    # KaniBoard (Kb, amarelo): quadro branco infinito (Functions/kaniboard.py, frontend/js/kaniboard*.js)
+    # Aplicativos da suíte (Functions/apps_suite.py, frontend/js/aplicativos.js)
+    def apps_estado(self):
+        from Functions import apps_suite
+        try:
+            return apps_suite.estado()
+        except Exception as e:
+            return {"success": False, "error": str(e), "removidos": [], "apps": {}}
+
+    def apps_instalar(self, aid):
+        from Functions import apps_suite
+        return apps_suite.instalar(aid)
+
+    def apps_ler(self, aid, nome):
+        from Functions import apps_suite
+        try:
+            return apps_suite.ler(aid, nome)
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def apps_desinstalar(self, aid):
+        from Functions import apps_suite
+        try:
+            return apps_suite.desinstalar(aid)
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    # KaniBoard (Kb, amarelo): quadro branco infinito (Functions/kaniboard.py, frontend/apps/kaniboard/kaniboard*.js)
     def _kb(self, fn, *a):
         from Functions import kaniboard
         try:

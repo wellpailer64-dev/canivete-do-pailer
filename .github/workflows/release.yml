@@ -73,6 +73,10 @@ jobs:
         shell: pwsh
         run: 7z a -tzip -mx=5 CaniveteDoPailer-win64.zip .\dist\CaniveteDoPailer
 
+      - name: Pacotes dos aplicativos (suíte)
+        shell: pwsh
+        run: python tools/empacotar_apps.py dist_apps
+
       - name: Publicar Release
         uses: softprops/action-gh-release@v2
         with:
@@ -83,5 +87,8 @@ jobs:
 
             **Instalação nova:** baixe `CaniveteDoPailer-win64.zip`, extraia e rode `CaniveteDoPailer.exe`.
             **Já tem instalado:** o app avisa sozinho e atualiza com um clique.
-          files: CaniveteDoPailer-win64.zip
+          files: |
+            CaniveteDoPailer-win64.zip
+            dist_apps/apps.json
+            dist_apps/app-*.zip
           make_latest: true

@@ -1,6 +1,17 @@
 {
  "ferramentas": [
   {
+   "id": "aplicativos",
+   "nome": "Aplicativos",
+   "grupo": "",
+   "front": [],
+   "back": [],
+   "api": [],
+   "testes": [],
+   "guias": [],
+   "automacao": ""
+  },
+  {
    "id": "video-cutter",
    "nome": "Vídeo Kanivete",
    "grupo": "Vídeo",
@@ -767,6 +778,7 @@
     "Functions/recorte_pro.py"
    ],
    "api": [
+    "sd_preaquecer_fundo",
     "remover_fundo",
     "remover_fundo_file",
     "remover_fundo_salvar"
@@ -983,12 +995,17 @@
   "sd_exportar_html",
   "sd_gravar_imagem",
   "sd_gravar_midia",
+  "sd_remover_fundo",
   "sd_importar_pptx",
   "sd_importar_pdf",
   "sd_kani",
   "plugins_pessoais_listar",
   "plugin_pessoal",
   "plugin_pessoal_recarregar",
+  "apps_estado",
+  "apps_instalar",
+  "apps_ler",
+  "apps_desinstalar",
   "kb_listar",
   "kb_novo",
   "kb_abrir",
@@ -2406,6 +2423,18 @@
     "slider_kanivete"
    ]
   },
+  "sd_remover_fundo": {
+   "args": "caminho",
+   "modulos": [
+    "slider_kanivete"
+   ]
+  },
+  "sd_preaquecer_fundo": {
+   "args": "",
+   "modulos": [
+    "removerfundo"
+   ]
+  },
   "sd_importar_pptx": {
    "args": "caminho",
    "modulos": [
@@ -2442,10 +2471,36 @@
     "plugins_pessoais"
    ]
   },
+  "apps_estado": {
+   "args": "",
+   "modulos": [
+    "apps_suite"
+   ]
+  },
+  "apps_instalar": {
+   "args": "aid",
+   "modulos": [
+    "apps_suite"
+   ]
+  },
+  "apps_ler": {
+   "args": "aid, nome",
+   "modulos": [
+    "apps_suite"
+   ]
+  },
+  "apps_desinstalar": {
+   "args": "aid",
+   "modulos": [
+    "apps_suite"
+   ]
+  },
   "kb_listar": {
    "args": "",
    "modulos": [
-    "kaniboard"
+    "kaniboard",
+    "nuvem_board",
+    "nuvem_projetos"
    ]
   },
   "kb_novo": {
@@ -2458,7 +2513,9 @@
   },
   "kb_salvar": {
    "args": "bid, doc, thumb=\"\"",
-   "modulos": []
+   "modulos": [
+    "nuvem_board"
+   ]
   },
   "kb_renomear": {
    "args": "bid, nome",
@@ -2474,7 +2531,9 @@
   },
   "kb_apagar": {
    "args": "bid",
-   "modulos": []
+   "modulos": [
+    "nuvem_board"
+   ]
   },
   "kb_midia": {
    "args": "bid, data_url, nome=\"colado\"",
@@ -3578,6 +3637,7 @@
   "tools/contorno.py": "Qualidade do contorno de um logo (o \"pente de curvatura\" do RoboFont/Glyphs, para conferir sem olhar a olho)",
   "tools/curriculo.py": "curriculo.py — currículo A4 no Slider, editável (.dknv) e em PDF vetorial legível por robôs de triagem",
   "tools/direcao_mapa.py": "Mapa de direção de arte (para o Claude, o Worker e o roteiro_local): layouts, estilos e técnicas em linhas curtas —",
+  "tools/empacotar_apps.py": "Empacota cada app da suíte (frontend/apps/<id>) em app-<id>.zip + apps.json (sha256, tamanho, versão)",
   "tools/esqueleto.py": "Roteiro (JSON curto) → carrossel diagramado (HTML do KNV.cena) pelos ESQUELETOS aprovados. O agente só escreve o",
   "tools/fatiar_sfx.py": "fatiar_sfx.py — corta um áudio com vários efeitos sonoros (ex.: vídeo \"pacote de 5 whoosh\") em um arquivo por efeito,",
   "tools/ferramenta_contexto.py": "Ferramenta de contexto — recorte retangular só do corpo da pessoa principal numa pasta de fotos, e escolha das",
@@ -3709,6 +3769,7 @@
   "Functions/amostras.py": "Amostras de cor (painel Amostras do Editor de Imagem): lê as do Photoshop instalado (Swatches.psp, com os grupos)",
   "Functions/ampliar_imagem.py": "Ampliar foto por IA (super-resolução): Real-ESRGAN ncnn Vulkan (BSD-3, xinntao/Real-ESRGAN), GPU via Vulkan",
   "Functions/anti_noise.py": "Anti Noise (efeito de áudio do Vídeo Kanivete): tira o ruído de fundo com o DeepFilterNet3 (rede neural)",
+  "Functions/apps_suite.py": "Aplicativos da suíte KANIVETE (Vídeo, Photo, Vetor, KaniBoard...): instalar, desinstalar e saber de onde carregar",
   "Functions/area_transferencia.py": "area_transferencia.py — o que foi copiado no Windows, para o Ctrl+V da timeline do Pocket Editor",
   "Functions/ata_kanivete.py": "ata_kanivete.py — Ata Kanivete (At, verde; Beta): grava reunião do Google Meet e escreve a ATA",
   "Functions/audio_cutter.py": "Editor simples de audio com cortes multiponto via ffmpeg",
@@ -3769,6 +3830,7 @@
   "Functions/mogrt.py": "Importar MOGRT (Motion Graphics Template do Premiere) no Vídeo Kanivete como Comp editável",
   "Functions/mogrt_export.py": "Exportar MOGRT (Motion Graphics Template) a partir de camadas do Vídeo Kanivete",
   "Functions/musicas.py": "musicas.py — Biblioteca de músicas do KANIVETE (fundo de vinhetas, AutoFrame, edição)",
+  "Functions/nuvem_board.py": "nuvem_board.py — KaniBoard na nuvem (mesma conta Google e fila de Functions/nuvem_projetos.py)",
   "Functions/nuvem_identidade.py": "Identidade visual do cliente na nuvem: pasta padrão '01 - IDENTIDADE VISUAL' na raiz do cliente (local e Drive)",
   "Functions/nuvem_projetos.py": "Projetos na nuvem: login Google do KANIVETE e sincronia dos projetos (Photo primeiro) pelo Google Drive",
   "Functions/ofx.py": "import ctypes as C",

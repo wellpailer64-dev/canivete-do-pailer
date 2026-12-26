@@ -12,13 +12,57 @@ const APPS_KANIVETE = [
     { id: 'ata-kanivete', nome: 'Ata Kanivete', sigla: 'At', cls: 'al-at', desc: 'Grave a reunião e a Kani escreve a ata.' },
     { id: 'kaniboard', nome: 'KaniBoard', sigla: 'Kb', cls: 'al-kb', desc: 'Quadro infinito com notas, setas, caneta, imagens e frames.' },
 ];
-const _APPS_CHAVE = 'kanivete.apps.removidos';
+const _APPS_CHAVE = 'kanivete.apps.removidos';   // cópia local; quem manda é o Python (apps_suite.json)
+const APPS = { removidos: new Set(), pacotes: {}, carregados: new Set(), ocupado: new Set() };
+const _appsApi = () => window.pywebview && window.pywebview.api;
 
-function appsRemovidos() {
-    try { return new Set(JSON.parse(localStorage.getItem(_APPS_CHAVE) || '[]')); } catch (e) { return new Set(); }
+function appsRemovidos() { return APPS.removidos; }
+function appInstalado(id) { return !APPS.removidos.has(id) && (!APPS.pronto || !_appsPrecisaPacote(id) || !!APPS.pacotes[id]); }
+// App com pacote próprio (frontend/apps/<id>) só funciona se o pacote estiver presente (embutido ou baixado).
+const APPS_EMPACOTADOS = ['kaniboard'];
+function _appsPrecisaPacote(id) { return APPS_EMPACOTADOS.includes(id); }
+
+function _appsCarregarArquivo(tag, url) {
+    return new Promise((ok, erro) => {
+        const el = document.createElement(tag);
+        if (tag === 'link') { el.rel = 'stylesheet'; el.href = url; } else { el.src = url; el.async = false; }
+        el.onload = ok; el.onerror = () => erro(new Error('não carregou ' + url));
+        document.head.appendChild(el);
+    });
 }
-function appInstalado(id) { return !appsRemovidos().has(id); }
-function _appsGravar(set) { localStorage.setItem(_APPS_CHAVE, JSON.stringify([...set])); }
+// Carrega css/js do pacote (uma vez por sessão). Trocar de versão pede reiniciar o app.
+async function appCarregar(id) {
+    const p = APPS.pacotes[id];
+    if (!p || APPS.carregados.has(id) || APPS.removidos.has(id)) return;
+    APPS.carregados.add(id);
+    const url = async (nome, tipo) => {      // embutido: servido com o frontend; baixado: texto pelo Python → blob
+        if (p.origem !== 'baixado') return `apps/${id}/${nome}?v=${encodeURIComponent(p.versao)}`;
+        const r = await _appsApi().apps_ler(id, nome);
+        if (!r || !r.success) throw new Error((r && r.error) || 'não li ' + nome);
+        return URL.createObjectURL(new Blob([r.texto], { type: tipo }));
+    };
+    for (const c of p.css) url(c, 'text/css').then(u => _appsCarregarArquivo('link', u)).catch(console.error);
+    for (const j of p.js) await _appsCarregarArquivo('script', await url(j, 'text/javascript'));
+    const ativa = document.documentElement.dataset.ferramenta;
+    if (ativa === id && id === 'kaniboard' && typeof kbAoTrocar === 'function') kbAoTrocar(id);
+}
+async function appsSincronizar() {
+    const a = _appsApi();
+    if (!a || !a.apps_estado) return;
+    try {
+        const r = await a.apps_estado();
+        APPS.removidos = new Set(r.removidos || []);
+        APPS.pacotes = r.apps || {};
+        APPS.pronto = true;
+        const antigo = JSON.parse(localStorage.getItem(_APPS_CHAVE) || '[]');   // etapa 1 gravava só no navegador
+        if (antigo.length && !(r.removidos || []).length && a.apps_desinstalar) {
+            for (const id of antigo) { APPS.removidos.add(id); await a.apps_desinstalar(id); }
+        }
+        localStorage.removeItem(_APPS_CHAVE);
+    } catch (e) { console.error('apps_estado', e); }
+    appsAplicarVisibilidade(); appsRender();
+    for (const id of Object.keys(APPS.pacotes)) appCarregar(id).catch(console.error);
+}
 
 // Esconde do menu lateral e da Início o que não está instalado.
 function appsAplicarVisibilidade() {
@@ -41,17 +85,27 @@ function appAbrir(id) {
     const a = APPS_KANIVETE.find(x => x.id === id);
     if (a && a.abrir) a.abrir(); else switchTool(id);
 }
-function appInstalar(id) {
-    const s = appsRemovidos(); s.delete(id); _appsGravar(s);
-    appsAplicarVisibilidade(); appsRender();
-    const a = APPS_KANIVETE.find(x => x.id === id);
-    if (typeof toast === 'function') toast(`${a ? a.nome : 'Aplicativo'} instalado.`);
+async function appInstalar(id) {
+    const a = _appsApi(), app = APPS_KANIVETE.find(x => x.id === id);
+    if (!a || APPS.ocupado.has(id)) return;
+    APPS.ocupado.add(id); appsRender();
+    let r;
+    try { r = await a.apps_instalar(id); } catch (e) { r = { success: false, error: String(e) }; }
+    APPS.ocupado.delete(id);
+    if (r && r.success) {
+        await appsSincronizar();
+        if (typeof toast === 'function') toast(`${app ? app.nome : 'Aplicativo'} instalado.`);
+    } else {
+        appsRender();
+        if (typeof toast === 'function') toast((r && r.error) || 'Não consegui instalar.', 'erro');
+    }
 }
-function appDesinstalar(id) {
-    const a = APPS_KANIVETE.find(x => x.id === id);
-    if (!confirm(`Desinstalar o ${a ? a.nome : 'aplicativo'}? Seus projetos continuam salvos.`)) return;
-    const s = appsRemovidos(); s.add(id); _appsGravar(s);
-    appsAplicarVisibilidade(); appsRender();
+async function appDesinstalar(id) {
+    const a = _appsApi(), app = APPS_KANIVETE.find(x => x.id === id);
+    if (!a || !confirm(`Desinstalar o ${app ? app.nome : 'aplicativo'}? Seus projetos continuam salvos.`)) return;
+    if (document.documentElement.dataset.ferramenta === id) switchTool('aplicativos');
+    await a.apps_desinstalar(id);
+    await appsSincronizar();
 }
 function appVerificarAtualizacao() {
     if (typeof _buscarAtualizacao === 'function') _buscarAtualizacao(true);
@@ -78,7 +132,9 @@ function appsRender() {
                 <button class="app-card-mais" title="Mais opções" onclick="appMenu(event,'${a.id}')">•••</button>
                 <div class="app-card-menu" id="app-menu-${a.id}" hidden>${menu}</div></div>
             <p>${a.desc}</p>
-            <div class="app-card-acao">${ok
+            <div class="app-card-acao">${APPS.ocupado.has(a.id)
+                ? `<button class="app-card-btn" disabled>Baixando…</button>`
+                : ok
                 ? `<button class="app-card-btn" onclick="appAbrir('${a.id}')">Abrir</button>`
                 : `<button class="app-card-btn" onclick="appInstalar('${a.id}')">Instalar</button>`}</div>
         </div>`;
@@ -86,3 +142,5 @@ function appsRender() {
 }
 
 document.addEventListener('DOMContentLoaded', () => { appsAplicarVisibilidade(); appsRender(); });
+window.addEventListener('pywebviewready', appsSincronizar);
+if (_appsApi()) appsSincronizar();

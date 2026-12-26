@@ -497,8 +497,8 @@ Infraestrutura braçal (achar no código, troca mecânica, rodar teste, diagnost
 
 ## KaniBoard (Kb, amarelo) — quadro branco infinito (2026-11-07)
 Notas, formas, texto, setas que grudam, caneta/marca-texto/borracha, imagens e GIFs, frames com apresentação; lobby com
-modelos (prévia real) e grade dos quadros com prévia (`thumb.png`). `Functions/kaniboard.py` (`kb_*`), `frontend/js/kaniboard*.js`,
-`css/kaniboard.css`, API `KBO_API`. Prefixo `kbo-` porque o plugin KaniBrowser usa `.kb-*` e `window.KB_API`.
+modelos (prévia real) e grade dos quadros com prévia (`thumb.png`). `Functions/kaniboard.py` (`kb_*`), `frontend/apps/kaniboard/kaniboard*.js`,
+`apps/kaniboard/kaniboard.css`, API `KBO_API`. Prefixo `kbo-` porque o plugin KaniBrowser usa `.kb-*` e `window.KB_API`.
 Guia: `Instructions/agente/kaniboard.md`. Testes avulsos: `D:/Kanivete/Testes/scripts/kb_teste.py` e `kb_teste2.py`.
 
 ## Porta do modo agente nos scripts (2026-11-04)
@@ -675,3 +675,12 @@ Conta na Home (canto direito de cima): `frontend/js/home-conta.js` + `perfil()` 
 Ícone de nuvem (`hcNuvemIcones`, mesmo arquivo): no menu lateral e nos chips do Início para Photo, Vetor e Slider; aceso em `--primary` com conta conectada, apagado deslogado. App novo com nuvem: acrescentar em `HC_NUVEM_APPS`/`HC_NUVEM_CHIPS`.
 Nuvem nos Recentes dos lobbys (`frontend/js/nuvem-lobby.js`, `nuvemRecentes({ferramenta, ext, cont, lista, chave, texto, grade, abrir, toast})`, sem seção separada desde 23/12): embrulha `ieRecentesRender`, `vkRecentesUi` e `sdLobby`; nuvenzinha em marca d'água no canto inferior direito de cada card (`nuvem_estado_locais`: ok acesa / enviando pulsa / mudou ou nuvem mais nova amarela / apagada = fora da nuvem); os que só existem na nuvem entram na lista como `.nl-so` (miniatura do Drive por `nuvem_miniaturas`, que vem do `contentHints.thumbnail` enviado junto); clique = `nuvem_baixar` + abrir; botão "Subir N para a nuvem" no título (`nuvem_subir_varios`). Subir todos os Recentes do Photo por fora do app: `D:/Kanivete/Testes/scripts/nuvem_subir_recentes.py`.
 Miniaturas dos Recentes iguais nas três ferramentas: Photo, Vetor e Slider desenham cards `.ie-recentes-grade` com `.ie-recente-mini`; `klMiniaturas(cont, chave)` (`lobby.js`) busca por `ie_miniaturas`, que lê o cache `ie_miniaturas` ou a `previa.png` do zip (.iknv/.aknv/.dknv). O Vetor grava `previa.png` ao salvar (`vkPrevia()`, 1ª prancheta, `vk_salvar(doc, path, previa)`) e o cache ao abrir (`vkMiniaturaGravar`); .aknv antigo ganha miniatura na 1ª vez que abre.
+
+## Suíte: aplicativos instaláveis
+Página Aplicativos (`frontend/js/aplicativos.js`, `#page-aplicativos`): 9 apps protagonistas em cards (Instalar/Abrir/⋯).
+App empacotado = pasta `frontend/apps/<id>/` com `app.json` (versao, css, js), carregado sob demanda (não vai no index.html).
+`Functions/apps_suite.py`: estado (embutido em frontend/apps ou baixado em `<app>/apps/<id>`, este tem prioridade),
+instalar (release latest: `apps.json` + `app-<id>.zip`, confere sha256/tamanho), desinstalar (marca em
+`%APPDATA%/CaniveteDoPailer/apps_suite.json` e apaga a baixada; embutido nunca). Baixado é lido por `apps_ler` → blob
+(a página é http do frontend). CI: `tools/empacotar_apps.py dist_apps`. Já empacotado: KaniBoard (`APPS_EMPACOTADOS`).
+Modelos de IA nunca no pacote. Próximo app: mover arquivos, criar app.json, tirar do index.html, somar em APPS_EMPACOTADOS.

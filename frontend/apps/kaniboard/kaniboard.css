@@ -1,8 +1,6 @@
 /* =========================================================
    KaniBoard (Kb, amarelo #FFC933) — kaniboard*.js. Quadro claro no meio, painéis escuros flutuando por cima.
    ========================================================= */
-.al-kb { --al: #FFC933; --al-fundo: #2b2205; }
-:root[data-ferramenta="kaniboard"] { --primary: #FFC933; }
 .content-area:has(#page-kaniboard.active) { padding: 0; overflow: hidden; }
 #page-kaniboard { position: relative; height: 100%; }
 .kbo { position: absolute; inset: 0; overflow: hidden; font-family: var(--font-ui); }

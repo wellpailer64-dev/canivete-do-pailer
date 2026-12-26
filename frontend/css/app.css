@@ -2050,3 +2050,5 @@ body.nav-mini .menu-item .hc-nuvem, body.nav-auto:not(.nav-peek) .menu-item .hc-
 .app-card-menu[hidden] { display: none; }
 .app-card-menu button { text-align: left; background: none; border: 0; color: #eee; padding: 8px 10px; border-radius: 6px; cursor: pointer; font: 13px var(--font-ui); }
 .app-card-menu button:hover { background: rgba(255,255,255,.08); }
+.al-kb { --al: #FFC933; --al-fundo: #2b2205; }   /* KaniBoard: amarelo (app instalável: a marca fica no núcleo) */
+:root[data-ferramenta="kaniboard"] { --primary: #FFC933; }

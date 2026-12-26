@@ -7,11 +7,11 @@ Quadro branco infinito no jeito do Miro (pedido do Pailer em 2026-11-07). Aba pr
   `thumb.png` = prévia, `midia/` = imagens e GIFs). Apagar move para `KaniBoard/_lixeira`.
 - `main.py` — `kb_listar/novo/abrir/salvar/renomear/favoritar/duplicar/apagar/midia/midia_arquivo/exportar_png`.
   `kb_abrir` devolve `midia_url` (pasta registrada no media_server, CORS `*` → o canvas não fica "sujo").
-- `frontend/js/kaniboard.js` — estado `KB`, desenho no DOM, câmera, histórico, salvar, desenho em canvas (prévias,
+- `frontend/apps/kaniboard/kaniboard.js` — estado `KB`, desenho no DOM, câmera, histórico, salvar, desenho em canvas (prévias,
   minimapa, exportar PNG), API do agente `KBO_API`.
-- `frontend/js/kaniboard-interacao.js` — tela, ferramentas, mouse, teclado, colar/arrastar, barra de contexto, menu,
-  frames, apresentação. `frontend/js/kaniboard-lobby.js` — entrada (modelos com prévia real, grade "Seus quadros").
-- `frontend/css/kaniboard.css`; fundo do lobby `video/lobby-kb.webm`; cartão da Home `img/tools/kaniboard.webp`.
+- `frontend/apps/kaniboard/kaniboard-interacao.js` — tela, ferramentas, mouse, teclado, colar/arrastar, barra de contexto, menu,
+  frames, apresentação. `frontend/apps/kaniboard/kaniboard-lobby.js` — entrada (modelos com prévia real, grade "Seus quadros").
+- `frontend/apps/kaniboard/kaniboard.css`; fundo do lobby `video/lobby-kb.webm`; cartão da Home `img/tools/kaniboard.webp`.
 
 ## Prefixo `kbo-` (não `kb-`)
 O plugin KaniBrowser injeta CSS com `.kb-*` e define `window.KB_API`. Por isso classes/ids do KaniBoard são `kbo-*` e a

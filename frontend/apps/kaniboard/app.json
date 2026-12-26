@@ -1,0 +1,7 @@
+{
+  "id": "kaniboard",
+  "nome": "KaniBoard",
+  "versao": "1.0.0",
+  "css": ["kaniboard.css"],
+  "js": ["kaniboard.js", "kaniboard-interacao.js", "kaniboard-lobby.js"]
+}
