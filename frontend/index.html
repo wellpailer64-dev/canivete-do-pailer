@@ -162,6 +162,9 @@
                 <button class="menu-item active" data-tool="home" onclick="switchTool('home')">
                     <span class="icon"><svg class="i"><use href="#i-home"/></svg></span><span class="label">Início</span>
                 </button>
+                <button class="menu-item" data-tool="aplicativos" onclick="switchTool('aplicativos')" title="Aplicativos do KANIVETE: instalar, abrir e desinstalar">
+                    <span class="icon"><svg class="i"><use href="#i-grid"/></svg></span><span class="label">Aplicativos</span>
+                </button>
 
                 <div class="menu-group">Vídeo</div>
                 <button class="menu-item" data-tool="video-cutter" onclick="switchTool('video-cutter')">
@@ -406,6 +409,12 @@
                             </div>
                         </section>
                     </div>
+                </div>
+
+                <!-- Aplicativos (suíte): js/aplicativos.js -->
+                <div class="tool-page" id="page-aplicativos">
+                    <h3 class="home-group">Aplicativos do KANIVETE</h3>
+                    <div class="apps-grid" id="apps-grid"></div>
                 </div>
 
                 <!-- Converter Áudio -->
@@ -2394,5 +2403,6 @@
     <script src="js/vetor-cena.js"></script>
     <script src="js/ponte-vetor-photo.js"></script>
     <script src="js/vetor-blender.js"></script>
+    <script src="js/aplicativos.js"></script>
 </body>
 </html>
