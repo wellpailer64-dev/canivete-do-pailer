@@ -141,6 +141,34 @@ function appsRender() {
     }).join('');
 }
 
-document.addEventListener('DOMContentLoaded', () => { appsAplicarVisibilidade(); appsRender(); });
+// Ferramentas soltas: montadas a partir do menu lateral (fonte única de nome, ícone e grupo), descrição do cartão da
+// Início quando houver. Apps e itens especiais ficam de fora.
+function ferramentasRender() {
+    const box = document.getElementById('ferr-grupos');
+    if (!box) return;
+    const fora = new Set(['home', 'aplicativos', 'ferramentas', ...APPS_KANIVETE.map(a => a.id)]);
+    const desc = {};
+    document.querySelectorAll('#page-home .home-card').forEach(c => {
+        const m = (c.getAttribute('onclick') || '').match(/switchTool\('([^']+)'\)/);
+        if (m && c.querySelector('small')) desc[m[1]] = c.querySelector('small').textContent.trim();
+    });
+    const grupos = []; let atual = null;
+    document.querySelectorAll('.sidebar .menu > *').forEach(el => {
+        if (el.classList.contains('menu-group')) { atual = { nome: el.textContent.trim(), itens: [] }; grupos.push(atual); return; }
+        const id = el.dataset && el.dataset.tool;
+        if (!atual || !id || fora.has(id)) return;
+        const ico = el.querySelector('.icon');
+        atual.itens.push({ id, nome: el.querySelector('.label').textContent.trim(), ico: ico ? ico.innerHTML : '',
+            desc: desc[id] || el.title || '' });
+    });
+    box.innerHTML = grupos.filter(g => g.itens.length).map(g => `<h4>${g.nome}</h4><div class="apps-grid">${g.itens.map(t => `
+        <div class="app-card">
+            <div class="app-card-top"><span class="ferr-ico">${t.ico}</span><b>${t.nome}</b></div>
+            <p>${t.desc}</p>
+            <div class="app-card-acao"><button class="app-card-btn" onclick="switchTool('${t.id}')">Abrir</button></div>
+        </div>`).join('')}</div>`).join('');
+}
+
+document.addEventListener('DOMContentLoaded', () => { appsAplicarVisibilidade(); appsRender(); ferramentasRender(); });
 window.addEventListener('pywebviewready', appsSincronizar);
 if (_appsApi()) appsSincronizar();

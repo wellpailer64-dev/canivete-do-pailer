@@ -164,6 +164,9 @@
                 <button class="menu-item" data-tool="aplicativos" onclick="switchTool('aplicativos')" title="Aplicativos do KANIVETE: instalar, abrir e desinstalar">
                     <span class="icon"><svg class="i"><use href="#i-grid"/></svg></span><span class="label">Aplicativos</span>
                 </button>
+                <button class="menu-item" data-tool="ferramentas" onclick="switchTool('ferramentas')" title="Ferramentas do KANIVETE: converter, comprimir, baixar, transcrever...">
+                    <span class="icon"><svg class="i"><use href="#i-wand"/></svg></span><span class="label">Ferramentas</span>
+                </button>
 
                 <div class="menu-group">Vídeo</div>
                 <button class="menu-item" data-tool="video-cutter" onclick="switchTool('video-cutter')">
@@ -414,6 +417,12 @@
                 <div class="tool-page" id="page-aplicativos">
                     <h3 class="home-group">Aplicativos do KANIVETE</h3>
                     <div class="apps-grid" id="apps-grid"></div>
+                </div>
+
+                <!-- Ferramentas soltas (caixa de ferramentas, sempre instaladas): js/aplicativos.js monta a partir do menu -->
+                <div class="tool-page" id="page-ferramentas">
+                    <h3 class="home-group">Ferramentas do KANIVETE</h3>
+                    <div id="ferr-grupos"></div>
                 </div>
 
                 <!-- Converter Áudio -->

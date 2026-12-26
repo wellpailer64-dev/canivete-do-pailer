@@ -2030,25 +2030,37 @@ body.nav-mini .menu-item .hc-nuvem, body.nav-auto:not(.nav-peek) .menu-item .hc-
 .hb-chip { position: relative; }
 .hb-chip > .hc-nuvem { position: absolute; top: 5px; right: 6px; width: 12px; height: 12px; margin: 0; }
 
-/* Aplicativos (suíte): cards estilo Creative Cloud — js/aplicativos.js */
-#page-aplicativos { padding: 24px 28px; }
-.apps-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.app-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 170px; padding: 20px 22px;
-    border: 1px solid rgba(255,255,255,.12); border-radius: 14px; background: rgba(20,20,20,.75); }
-.app-card-top { display: flex; align-items: center; gap: 12px; position: relative; }
-.app-card-top b { flex: 1; font-size: 15px; }
-.app-card-logo { width: 44px; height: 44px; font-size: 20px; border-radius: 9px; box-shadow: inset 0 0 0 2px var(--al); }
-.app-card p { margin: 0; font-size: 13.5px; opacity: .85; line-height: 1.45; }
-.app-card-acao { margin-top: auto; display: flex; justify-content: flex-end; }
-.app-card-btn { padding: 6px 18px; border-radius: 99px; border: 2px solid rgba(255,255,255,.85); background: none; color: #fff;
-    font: 600 13.5px var(--font-ui); cursor: pointer; }
+/* Aplicativos e Ferramentas (suíte): cards horizontais estilo Creative Cloud — js/aplicativos.js */
+#page-aplicativos, #page-ferramentas { padding: 24px 28px; max-width: 1320px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.content-area:has(#page-aplicativos.active), .content-area:has(#page-ferramentas.active) { justify-content: flex-start; }
+.apps-grid { display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(max(250px, calc((100% - 42px) / 4)), 1fr)); }
+.app-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 16px 18px 14px;
+    border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: rgba(20,20,20,.72); }
+.app-card:hover { border-color: rgba(255,255,255,.2); }
+.app-card-top { display: flex; align-items: center; gap: 10px; position: relative; min-width: 0; }
+.app-card-top b { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-card-logo { width: 32px; height: 32px; font-size: 14px; border-radius: 7px; box-shadow: inset 0 0 0 1.6px var(--al); }
+.ferr-ico { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 7px; background: rgba(255,255,255,.06); color: var(--primary); }
+.ferr-ico .i { width: 17px; height: 17px; }
+.app-card p { margin: 0; font-size: 12.5px; opacity: .78; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.app-card-acao { margin-top: auto; padding-top: 4px; display: flex; justify-content: flex-end; }
+.app-card-btn { padding: 4px 15px; border-radius: 99px; border: 1.5px solid rgba(255,255,255,.8); background: none; color: #fff;
+    font: 600 12.5px var(--font-ui); cursor: pointer; }
 .app-card-btn:hover { background: rgba(255,255,255,.1); }
-.app-card-mais { background: none; border: 0; color: #ddd; cursor: pointer; font-size: 13px; letter-spacing: 1px; padding: 4px 6px; border-radius: 6px; }
+.app-card-btn[disabled] { opacity: .6; cursor: default; }
+.app-card-mais { background: none; border: 0; color: #ccc; cursor: pointer; font-size: 11px; letter-spacing: 1px; padding: 4px 6px; border-radius: 6px; }
 .app-card-mais:hover { background: rgba(255,255,255,.08); }
-.app-card-menu { position: absolute; right: 0; top: 34px; z-index: 20; display: flex; flex-direction: column; min-width: 190px;
+.app-card-menu { position: absolute; right: 0; top: 30px; z-index: 20; display: flex; flex-direction: column; min-width: 190px;
     background: #1d1d1d; border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 .app-card-menu[hidden] { display: none; }
 .app-card-menu button { text-align: left; background: none; border: 0; color: #eee; padding: 8px 10px; border-radius: 6px; cursor: pointer; font: 13px var(--font-ui); }
 .app-card-menu button:hover { background: rgba(255,255,255,.08); }
+#ferr-grupos h4 { margin: 22px 0 10px; font-size: 13px; font-weight: 600; opacity: .7; text-transform: uppercase; letter-spacing: .06em; }
+#ferr-grupos h4:first-child { margin-top: 0; }
+/* Menu lateral enxuto: apps vão para Aplicativos e ferramentas para Ferramentas (os botões ficam no DOM, escondidos,
+   porque switchTool, abas e atalhos ainda marcam o item ativo por eles). */
+.sidebar .menu > .menu-group,
+.sidebar .menu > .menu-item:not([data-tool="home"]):not([data-tool="aplicativos"]):not([data-tool="ferramentas"]) { display: none; }
 .al-kb { --al: #FFC933; --al-fundo: #2b2205; }   /* KaniBoard: amarelo (app instalável: a marca fica no núcleo) */
 :root[data-ferramenta="kaniboard"] { --primary: #FFC933; }
