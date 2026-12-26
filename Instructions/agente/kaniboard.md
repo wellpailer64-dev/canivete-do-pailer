@@ -54,3 +54,9 @@ Pailer): apagar no fim. O erro "VEKE already declared" depois de `reload()` vem 
 
 ## Ainda não tem
 Rotação, comentários, figurinhas/emoji, tabelas, edição a várias pessoas, voltar da lixeira pela tela.
+
+## Nuvem
+`Functions/nuvem_board.py`: quadro → pacote `.bknv` (zip, datas fixas) em `KANIVETE Uploads/KaniBoard Kanivete/`, sobe pela
+fila de `nuvem_projetos` (ferramenta "board") 20 s após o último salvar. Sincronia e `kb_listar` chamam `importar()`:
+cria/atualiza o quadro; mudou dos dois lados → quadro novo "(nuvem)"; apagado aqui não volta. Estado em `KaniBoard/_nuvem.json`.
+Teste: `D:/Kanivete/Testes/scripts/teste_nuvem_board.py`.
