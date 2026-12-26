@@ -2032,7 +2032,7 @@ body.nav-mini .menu-item .hc-nuvem, body.nav-auto:not(.nav-peek) .menu-item .hc-
 
 /* Aplicativos (suíte): cards estilo Creative Cloud — js/aplicativos.js */
 #page-aplicativos { padding: 24px 28px; }
-.apps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.apps-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .app-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 170px; padding: 20px 22px;
     border: 1px solid rgba(255,255,255,.12); border-radius: 14px; background: rgba(20,20,20,.75); }
 .app-card-top { display: flex; align-items: center; gap: 12px; position: relative; }
